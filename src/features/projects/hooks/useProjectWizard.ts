@@ -110,7 +110,8 @@ export interface UseProjectWizardReturn {
 
 export function useProjectWizard(
     initialDate?: Date,
-    initialProject?: Project | null // 編集モード用
+    initialProject?: Project | null, // 編集モード用
+    isCopyMode?: boolean // コピーモード
 ): UseProjectWizardReturn {
     const [currentStep, setCurrentStep] = useState<WizardStep>(1);
 
@@ -303,7 +304,7 @@ export function useProjectWizard(
             isStepValid,
             resetWizard,
             triggerHaptic,
-            isEditMode: !!initialProject,
+            isEditMode: !!initialProject && !isCopyMode,
         }),
         [
             form,
@@ -315,6 +316,7 @@ export function useProjectWizard(
             resetWizard,
             triggerHaptic,
             initialProject,
+            isCopyMode,
         ]
     );
 }

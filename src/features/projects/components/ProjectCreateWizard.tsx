@@ -32,7 +32,8 @@ interface ProjectCreateWizardProps {
     clients: Client[];
     initialDate?: Date;
     initialClientId?: string; // 新規作成後の戻り用
-    initialProject?: Project; // 編集モード用
+    initialProject?: Project; // 編集・コピーモード用
+    isCopyMode?: boolean; // コピーモード
     onSubmit: (data: any) => Promise<void>;
     onCreateClient?: () => void;
 }
@@ -79,6 +80,7 @@ export function ProjectCreateWizard({
     initialDate,
     initialClientId,
     initialProject,
+    isCopyMode,
     onSubmit,
     onCreateClient,
 }: ProjectCreateWizardProps) {
@@ -93,7 +95,7 @@ export function ProjectCreateWizard({
         isStepValid,
         resetWizard,
         isEditMode,
-    } = useProjectWizard(initialDate, initialProject);
+    } = useProjectWizard(initialDate, initialProject, isCopyMode);
 
     const { openKeypad, closeKeypad } = useAppStore();
 

@@ -39,6 +39,7 @@ interface ProjectDetailSheetProps {
     clients: Client[];
     onAddExpense?: (projectId: string) => void;
     onEditProject?: (project: Project) => void;
+    onCopyProject?: (project: Project) => void;
     onDeleteProject?: (project: Project) => void;
     onStatusChange?: (project: Project, status: 'draft' | 'confirmed' | 'completed') => void;
     onTransactionClick?: (transaction: Transaction) => void;
@@ -66,6 +67,7 @@ export function ProjectDetailSheet({
     clients,
     onAddExpense,
     onEditProject,
+    onCopyProject,
     onDeleteProject,
     onStatusChange,
     onTransactionClick,
@@ -200,6 +202,16 @@ export function ProjectDetailSheet({
                                         exit={{ opacity: 0, y: -10 }}
                                         className="absolute right-6 top-20 bg-surface rounded-xl shadow-xl border border-white/10 overflow-hidden z-10"
                                     >
+                                        <button
+                                            onClick={() => {
+                                                setShowMenu(false);
+                                                onCopyProject?.(project);
+                                            }}
+                                            className="w-full px-4 py-3 flex items-center gap-3 text-sm text-gray-300 hover:bg-surface-light transition-colors"
+                                        >
+                                            <Calendar className="w-4 h-4" />
+                                            日程をコピー
+                                        </button>
                                         <button
                                             onClick={() => {
                                                 setShowMenu(false);

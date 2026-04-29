@@ -116,7 +116,7 @@ export function LoginPage() {
                     </button>
 
                     <p className="text-center text-gray-500 text-[10px] mt-4 opacity-30">
-                        v1.2.2 - Layout & Form UX Improvements
+                        v1.3.0 - Copy Project Feature
                     </p>
                 </div>
             </motion.div>

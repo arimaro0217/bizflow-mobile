@@ -15,6 +15,7 @@ interface ProjectPopoverProps {
     onClose: () => void;
     onStatusChange?: (status: ProjectStatus) => void;
     onEdit?: () => void;
+    onCopy?: () => void;
     onDelete?: (deleteRelatedTransactions: boolean) => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ export function ProjectPopover({
     onClose,
     onStatusChange,
     onEdit,
+    onCopy,
     onDelete,
 }: ProjectPopoverProps) {
     const [isUpdating, setIsUpdating] = useState(false);
@@ -185,9 +187,15 @@ export function ProjectPopover({
 
                         <button
                             onClick={onEdit}
-                            className="col-span-2 py-2 text-xs text-gray-400 hover:text-white hover:underline transition-colors"
+                            className="py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
                         >
                             詳細編集
+                        </button>
+                        <button
+                            onClick={onCopy}
+                            className="py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
+                        >
+                            日程をコピー
                         </button>
 
                         {/* 削除ボタン */}

@@ -47,6 +47,7 @@ interface SmartCalendarProps {
     onDateClick?: (date: Date) => void;
     onDateDoubleClick?: (date: Date) => void;
     onProjectClick?: (project: Project) => void;
+    onProjectCopy?: (project: Project) => void;
     onTransactionClick?: (transaction: Transaction) => void;
     onTransactionDelete?: (transaction: Transaction) => void;
     clients?: Client[];
@@ -67,6 +68,7 @@ export function SmartCalendar({
     onDateClick,
     onDateDoubleClick,
     onProjectClick,
+    onProjectCopy,
     onTransactionClick,
     onTransactionDelete,
     clients = [],
@@ -285,7 +287,14 @@ export function SmartCalendar({
     const handleEditProject = React.useCallback(() => {
         if (!selectedProject) return;
         onProjectClick?.(selectedProject);
+        setSelectedProject(null);
     }, [selectedProject, onProjectClick]);
+
+    const handleCopyProject = React.useCallback(() => {
+        if (!selectedProject) return;
+        onProjectCopy?.(selectedProject);
+        setSelectedProject(null);
+    }, [selectedProject, onProjectCopy]);
 
     const handleDeleteProject = React.useCallback(async (deleteRelatedTransactions: boolean) => {
         if (!selectedProject) return;
@@ -436,6 +445,7 @@ export function SmartCalendar({
                     onClose={handleClosePopover}
                     onStatusChange={handleStatusChange}
                     onEdit={handleEditProject}
+                    onCopy={handleCopyProject}
                     onDelete={handleDeleteProject}
                 />
             )}

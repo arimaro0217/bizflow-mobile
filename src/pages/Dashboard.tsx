@@ -41,6 +41,7 @@ export default function Dashboard() {
     const [showSettings, setShowSettings] = useState(false);
     const [showClientManagement, setShowClientManagement] = useState(false);
     const [isProjectWizardOpen, setIsProjectWizardOpen] = useState(false);
+    const [isCopyMode, setIsCopyMode] = useState(false);
     const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
     const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
 
@@ -314,6 +315,18 @@ export default function Dashboard() {
     // 案件編集開始
     const handleEditProject = (project: Project) => {
         setEditingProject(project);
+        setIsCopyMode(false);
+        setFormInitialDate(project.startDate || new Date());
+        setIsProjectWizardOpen(true);
+    };
+
+    // 案件コピー開始
+    const handleCopyProject = (project: Project) => {
+        setEditingProject({
+            ...project,
+            title: `${project.title} (コピー)`
+        });
+        setIsCopyMode(true);
         setFormInitialDate(project.startDate || new Date());
         setIsProjectWizardOpen(true);
     };
@@ -337,7 +350,7 @@ export default function Dashboard() {
         // エラーハンドリングは呼び出し元の ProjectCreateWizard で行うため、
         // ここでは try-catch せず、エラーをそのまま伝播させる。
 
-        if (editingProject) {
+        if (editingProject && !isCopyMode) {
             // 更新
             await updateProject(editingProject.id, {
                 title: data.title,
@@ -377,6 +390,7 @@ export default function Dashboard() {
 
         setIsProjectWizardOpen(false);
         setEditingProject(undefined); // クリア
+        setIsCopyMode(false);
     };
 
     // カレンダーの日付クリック時の処理
@@ -398,6 +412,7 @@ export default function Dashboard() {
 
         if (viewMode === 'project') {
             setEditingProject(undefined);
+            setIsCopyMode(false);
             setIsProjectWizardOpen(true);
         } else {
             setEditingTransaction(null);
@@ -572,6 +587,7 @@ export default function Dashboard() {
                     onDateClick={handleDateClick}
                     onDateDoubleClick={handleDateDoubleClick}
                     onProjectClick={handleEditProject}
+                    onProjectCopy={handleCopyProject}
                     onTransactionClick={handleEditTransaction}
                     onTransactionDelete={handleDeleteTransaction}
                     // 日付詳細ポップアップの制御
@@ -644,6 +660,7 @@ export default function Dashboard() {
                 whileTap={{ scale: 0.9 }}
                 onClick={() => {
                     if (viewMode === 'project') {
+                        setIsCopyMode(false);
                         setIsProjectWizardOpen(true);
                     } else {
                         // 編集ではなく新規作成なのでClient情報などはクリアして、
@@ -666,12 +683,14 @@ export default function Dashboard() {
                     setIsProjectWizardOpen(open);
                     if (!open) {
                         setEditingProject(undefined);
+                        setIsCopyMode(false);
                     }
                 }}
                 clients={clients}
                 initialDate={selectedDate} // 選択中の日付を初期値に
                 initialClientId={createdClientId || undefined} // 新規作成戻り用
                 initialProject={editingProject}
+                isCopyMode={isCopyMode}
                 onSubmit={handleSaveProject}
                 onCreateClient={() => {
                     setIsProjectWizardOpen(false);

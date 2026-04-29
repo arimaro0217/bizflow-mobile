@@ -28,6 +28,7 @@ interface CalendarContainerProps {
     onDateClick?: (date: Date) => void;
     onDateDoubleClick?: (date: Date) => void;
     onProjectClick?: (project: Project) => void;
+    onProjectCopy?: (project: Project) => void;
     onTransactionClick?: (transaction: Transaction) => void;
     onTransactionDelete?: (transaction: Transaction) => void;
     /** 日付詳細ポップアップの管理用 */
@@ -45,6 +46,7 @@ export function CalendarContainer({
     onDateClick,
     onDateDoubleClick,
     onProjectClick,
+    onProjectCopy,
     onTransactionClick,
     onTransactionDelete,
     openDetailSheet = false,
@@ -145,6 +147,7 @@ export function CalendarContainer({
                             onDateClick={onDateClick}
                             onDateDoubleClick={onDateDoubleClick}
                             onProjectClick={onProjectClick}
+                            onProjectCopy={onProjectCopy}
                             onTransactionClick={onTransactionClick}
                             onTransactionDelete={onTransactionDelete}
                             openDetailSheet={openDetailSheet}
