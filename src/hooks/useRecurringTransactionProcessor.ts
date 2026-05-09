@@ -119,8 +119,13 @@ export function useRecurringTransactionProcessor(
             const transactionsRef = collection(db, 'users', uid, 'transactions');
             for (const tx of transactions) {
                 const txRef = doc(transactionsRef);
+                
+                const cleanTx = Object.fromEntries(
+                    Object.entries(tx).filter(([_, v]) => v !== undefined)
+                );
+
                 batch.set(txRef, {
-                    ...tx,
+                    ...cleanTx,
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp(),
                 });
@@ -157,8 +162,13 @@ export function useRecurringTransactionProcessor(
                 // Case: この予定のみ変更
                 // ========================================
                 const txRef = doc(db, 'users', uid, 'transactions', transaction.id);
+                
+                const cleanNewData = Object.fromEntries(
+                    Object.entries(newData).filter(([_, v]) => v !== undefined)
+                );
+
                 batch.update(txRef, {
-                    ...newData,
+                    ...cleanNewData,
                     isDetached: true, // 逸脱フラグを立てる
                     updatedAt: serverTimestamp(),
                 });
@@ -212,8 +222,12 @@ export function useRecurringTransactionProcessor(
                     const txRef = doc(db, 'users', uid, 'transactions', docSnap.id);
 
                     // 更新データを構築
+                    const cleanNewData = Object.fromEntries(
+                        Object.entries(newData).filter(([_, v]) => v !== undefined)
+                    );
+
                     const updateData: Record<string, any> = {
-                        ...newData,
+                        ...cleanNewData,
                         updatedAt: serverTimestamp(),
                     };
 
@@ -302,8 +316,13 @@ export function useRecurringTransactionProcessor(
                 const transactionsRef = collection(db, 'users', uid, 'transactions');
                 for (const tx of newTransactions) {
                     const txRef = doc(transactionsRef);
+                    
+                    const cleanTx = Object.fromEntries(
+                        Object.entries(tx).filter(([_, v]) => v !== undefined)
+                    );
+
                     batch.set(txRef, {
-                        ...tx,
+                        ...cleanTx,
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp(),
                     });
