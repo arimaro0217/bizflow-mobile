@@ -118,7 +118,7 @@ function RecurringMasterItem({
 
             {/* コンテンツ */}
             <motion.div
-                {...(bind() as any)}
+                {...(bind() as Record<string, unknown>)}
                 style={{ x: offsetX }}
                 className={cn(
                     'relative bg-surface-light p-4 rounded-xl touch-pan-y',

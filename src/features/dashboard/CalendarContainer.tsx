@@ -15,7 +15,7 @@ import { ViewToggle } from '../../components/ui/ViewToggle';
 import { SmartCalendar } from '../calendar/components/SmartCalendar';
 import { Calendar } from '../calendar/Calendar';
 import type { Project, Transaction, Client } from '../../types';
-import { useAppStore } from '../../stores/appStore';
+import { useAppStore, type ViewMode } from '../../stores/appStore';
 import { getDisplayDate } from '../../lib/transactionHelpers';
 import Decimal from 'decimal.js';
 
@@ -102,7 +102,7 @@ export function CalendarContainer({
             <ViewToggle
                 options={viewOptions}
                 value={viewMode}
-                onChange={(v) => setViewMode(v as any)}
+                onChange={(v) => setViewMode(v as ViewMode)}
                 className="w-full"
             />
 

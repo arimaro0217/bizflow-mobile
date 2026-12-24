@@ -24,10 +24,11 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
     const { user } = useAuth();
 
     const { masters, loading, updateRecurringMaster } = useRecurringMasters(user?.uid);
-    const { clients, addClient } = useClients(user?.uid);
-    const { transactions } = useTransactions(user?.uid);
+    const { clients, loading: clientsLoading, addClient } = useClients(user?.uid);
+    const { transactions, loading: transactionsLoading } = useTransactions(user?.uid);
     const {
         createRecurringWithTransactions,
+        updateRecurringMasterWithTransactions,
         deleteRecurringWithTransactions,
         autoExtendRecurringTransactions,
     } = useRecurringTransactionProcessor(user?.uid);
@@ -39,30 +40,36 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
     const [editingMaster, setEditingMaster] = useState<RecurringMaster | null>(null);
     const [masterToDelete, setMasterToDelete] = useState<RecurringMaster | null>(null);
 
-    // アプリ起動時に自動延長をチェック（データが整った段階で一度だけ実行）
+    // アプリ起動時に自動延長をチェック（全データロード完了後に一度だけ実行）
     const hasCheckedExtension = useRef(false);
     useEffect(() => {
         if (
             !hasCheckedExtension.current &&
-            masters.length > 0 &&
-            transactions.length > 0 && // 0件の場合はチェック不要、またはロード完了フラグを見るべきだが簡易的に
-            clients.length >= 0
+            !loading &&
+            !transactionsLoading &&
+            !clientsLoading &&
+            masters.length > 0
         ) {
             autoExtendRecurringTransactions(masters, transactions, clients);
             hasCheckedExtension.current = true;
         }
-    }, [masters, transactions, clients, autoExtendRecurringTransactions]);
+    }, [loading, transactionsLoading, clientsLoading, masters, transactions, clients, autoExtendRecurringTransactions]);
 
-    const handleCreateMaster = async (data: CreateRecurringMasterInput) => {
+    const handleSubmitMaster = async (data: CreateRecurringMasterInput) => {
         try {
-            await createRecurringWithTransactions(data, clients);
-            console.log('定期取引を作成しました');
-            toast.success('定期取引を作成しました');
+            if (editingMaster) {
+                await updateRecurringMasterWithTransactions(editingMaster.id, data, clients);
+                toast.success('定期取引を更新しました');
+            } else {
+                await createRecurringWithTransactions(data, clients);
+                toast.success('定期取引を作成しました');
+            }
+            setEditingMaster(null);
             setSelectedClient(null);
-            setIsFormOpen(false); // フォームを閉じる
+            setIsFormOpen(false);
         } catch (error) {
-            console.error('定期取引の作成に失敗:', error);
-            toast.error('定期取引の作成に失敗しました');
+            console.error(editingMaster ? '定期取引の更新に失敗:' : '定期取引の作成に失敗:', error);
+            toast.error(editingMaster ? '定期取引の更新に失敗しました' : '定期取引の作成に失敗しました');
             throw error;
         }
     };
@@ -187,11 +194,12 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
                         setSelectedClient(null);
                     }
                 }}
-                onSubmit={handleCreateMaster}
+                onSubmit={handleSubmitMaster}
                 clients={clients}
                 onOpenClientSheet={() => setIsClientSheetOpen(true)}
                 selectedClient={selectedClient}
                 initialMaster={editingMaster}
+                onDelete={handleDeleteMaster}
             />
 
             {/* 取引先選択 */}

@@ -24,19 +24,30 @@ interface DatePickerProps {
 }
 
 export function DatePicker({ open, onOpenChange, value, onConfirm }: DatePickerProps) {
+    if (!open) return null;
+
+    return (
+        <DatePickerContent
+            key={value.getTime()}
+            onOpenChange={onOpenChange}
+            value={value}
+            onConfirm={onConfirm}
+        />
+    );
+}
+
+function DatePickerContent({ onOpenChange, value, onConfirm }: Omit<DatePickerProps, 'open'>) {
     const [currentMonth, setCurrentMonth] = useState(value);
     const [selectedDate, setSelectedDate] = useState(value);
 
     // モーダル表示時にbodyのスクロールをロック
     useEffect(() => {
-        if (open) {
-            const originalStyle = window.getComputedStyle(document.body).overflow;
-            document.body.style.overflow = 'hidden';
-            return () => {
-                document.body.style.overflow = originalStyle;
-            };
-        }
-    }, [open]);
+        const originalStyle = window.getComputedStyle(document.body).overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = originalStyle;
+        };
+    }, []);
 
     const weekDays = ['月', '火', '水', '木', '金', '土', '日'];
 
@@ -74,12 +85,9 @@ export function DatePicker({ open, onOpenChange, value, onConfirm }: DatePickerP
         setCurrentMonth(today);
     };
 
-    if (!open) return null;
-
     const content = (
         <AnimatePresence>
-            {open && (
-                <>
+            <>
                     {/* オーバーレイ */}
                     <motion.div
                         initial={{ opacity: 0 }}
@@ -229,7 +237,6 @@ export function DatePicker({ open, onOpenChange, value, onConfirm }: DatePickerP
                         </motion.div>
                     </div>
                 </>
-            )}
         </AnimatePresence>
     );
 

@@ -279,7 +279,7 @@ export function SmartCalendar({
         try {
             await updateProject(selectedProject.id, { status });
             toast.success('ステータスを更新しました');
-        } catch (e) {
+        } catch {
             toast.error('ステータスの更新に失敗しました');
         }
     }, [selectedProject, updateProject]);
@@ -304,7 +304,7 @@ export function SmartCalendar({
             toast.success(deleteRelatedTransactions
                 ? '案件と関連取引を削除しました'
                 : '案件を削除しました');
-        } catch (e) {
+        } catch {
             toast.error('案件の削除に失敗しました');
         }
     }, [selectedProject, deleteProject]);

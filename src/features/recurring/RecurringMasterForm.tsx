@@ -71,6 +71,8 @@ export function RecurringMasterForm({
         }
     });
 
+    const formForSync = { setValue } as Parameters<typeof useFormSync<RecurringMasterFormData>>[0]['form'];
+
     const watchedValues = watch();
 
     const handleReset = useCallback(() => {
@@ -100,7 +102,7 @@ export function RecurringMasterForm({
 
     // フォーム同期フックの使用
     useFormSync({
-        form: { setValue } as any,
+        form: formForSync,
         open,
         selectedClient,
         clientIdField: 'clientId',
@@ -116,14 +118,17 @@ export function RecurringMasterForm({
                 clientId: data.clientId || undefined,
                 startDate: data.startDate,
                 dayOfPeriod: data.dayOfPeriod,
-                frequency: 'monthly',
+                frequency: initialMaster?.frequency || 'monthly',
+                monthOfYear: initialMaster?.monthOfYear,
                 endDate: data.hasEndDate ? data.endDate || null : null,
-                isActive: true,
-                memo: data.title, // Use title as memo if not provided or just placeholder
+                isActive: initialMaster ? initialMaster.isActive : true,
+                memo: initialMaster?.memo && initialMaster.memo !== initialMaster.title
+                    ? initialMaster.memo
+                    : data.title,
             });
             closeKeypad();
             onOpenChange(false);
-        } catch (error) {
+        } catch {
             // 失敗時はフォームを開いたままにする
         }
     };

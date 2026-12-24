@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { calculateSettlementDate } from '../lib/settlement';
+import { stripUndefined } from '../lib/firestoreUtils';
 import type { Project, ProjectStatus, ProjectColor, Client } from '../types';
 
 // =============================================================================
@@ -36,6 +37,10 @@ interface FirestoreProject {
     color: ProjectColor;
     estimatedAmount: string;
     memo?: string;
+    tags?: string[];
+    isImportant?: boolean;
+    progress?: number;
+    urls?: string[];
     createdAt: Timestamp | null;
     updatedAt: Timestamp | null;
 }
@@ -112,7 +117,6 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
     // -------------------------------------------------------------------------
     useEffect(() => {
         if (!uid) {
-            setState({ projects: [], loading: false, error: null });
             return;
         }
 
@@ -142,13 +146,9 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                         createdAt: data.createdAt?.toDate() ?? null,
                         updatedAt: data.updatedAt?.toDate() ?? null,
                         // 新規フィールド（Firestoreデータから読み込み、なければデフォルト）
-                        // @ts-ignore FirestoreProject型未更新のため
                         tags: data.tags || [],
-                        // @ts-ignore
                         isImportant: data.isImportant || false,
-                        // @ts-ignore
                         progress: data.progress || 0,
-                        // @ts-ignore
                         urls: data.urls || [],
                     };
                 });
@@ -279,36 +279,37 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
             const projectRef = doc(db, 'users', uid, 'projects', id);
 
             // 1. 案件を更新
+            const cleanData = stripUndefined({ ...data });
             batch.update(projectRef, {
-                ...data,
+                ...cleanData,
                 updatedAt: serverTimestamp(),
             });
 
             // -----------------------------------------------------------------
             // 2. 連動するTransactionも更新
-            //    (日付、金額、タイトルの変更を反映)
+            //    (日付、金額、タイトル、取引先の変更を反映)
             // -----------------------------------------------------------------
             // 変更対象のフィールドが含まれているかチェック
             const shouldUpdateTransaction =
                 data.endDate !== undefined ||
                 data.estimatedAmount !== undefined ||
-                data.title !== undefined;
+                data.title !== undefined ||
+                data.memo !== undefined ||
+                data.clientId !== undefined;
 
             if (shouldUpdateTransaction) {
                 try {
                     // 最新のProject情報を取得（ClientIdが必要）
-                    // ※ data.clientIdがあればそれを使うが、通常更新でClientIdが変わることは稀
-                    //   安全のため、現在のProjectデータを取得する方針とする
                     const { getDoc } = await import('firebase/firestore');
                     const projectSnap = await getDoc(projectRef);
 
                     if (projectSnap.exists()) {
                         const currentProject = projectSnap.data() as FirestoreProject;
-                        const clientId = currentProject.clientId;
+                        const clientId = data.clientId ?? currentProject.clientId;
+                        const effectiveEndDate = data.endDate ?? currentProject.endDate?.toDate();
 
                         // Transactionを取得
                         // 条件: projectIdが一致 かつ 未決済(isSettled=false)
-                        // ※ isEstimate=true の条件を削除（受注確定して isEstimate=false になったものも更新対象にするため）
                         const transactionsRef = collection(db, 'users', uid, 'transactions');
                         const q = query(
                             transactionsRef,
@@ -326,7 +327,7 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                                 const clientData = clientSnap.data() as Client;
 
                                 // 更新データを準備
-                                const updateData: any = {
+                                const updateData: Record<string, unknown> = {
                                     updatedAt: serverTimestamp()
                                 };
 
@@ -335,20 +336,27 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                                     updateData.amount = data.estimatedAmount;
                                 }
 
-                                // B. タイトル変更
+                                // B. タイトルまたはメモ変更
                                 if (data.title !== undefined || data.memo !== undefined) {
                                     const title = data.title !== undefined ? data.title : currentProject.title;
                                     const memo = data.memo !== undefined ? data.memo : currentProject.memo;
                                     updateData.memo = memo ? `【案件】${title}\n${memo}` : `【案件】${title}`;
                                 }
 
-                                // C. 終了日変更 -> 発生日と入金予定日を再計算
-                                if (data.endDate !== undefined) {
-                                    updateData.transactionDate = data.endDate;
+                                // C. 取引先変更
+                                if (data.clientId !== undefined) {
+                                    updateData.clientId = data.clientId;
+                                }
+
+                                // D. 終了日または取引先変更 -> 発生日と入金予定日を再計算
+                                if ((data.endDate !== undefined || data.clientId !== undefined) && effectiveEndDate) {
+                                    if (data.endDate !== undefined) {
+                                        updateData.transactionDate = data.endDate;
+                                    }
 
                                     // 支払サイトに基づいて入金予定日を計算
                                     const newSettlementDate = calculateSettlementDate(
-                                        data.endDate,
+                                        effectiveEndDate,
                                         clientData.closingDay,
                                         clientData.paymentMonthOffset,
                                         clientData.paymentDay
@@ -360,8 +368,8 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                                 }
 
                                 // 該当するTransaction全て（通常1つ）を更新
-                                transactionSnap.forEach(doc => {
-                                    batch.update(doc.ref, updateData);
+                                transactionSnap.forEach(txDoc => {
+                                    batch.update(txDoc.ref, updateData);
                                 });
 
                                 console.log('関連トランザクションを更新対象に追加しました');
@@ -442,7 +450,7 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                 );
 
                 const snapshot = await getDocs(q);
-                snapshot.forEach((docSnap: any) => {
+                snapshot.forEach((docSnap) => {
                     batch.update(docSnap.ref, {
                         isEstimate: false,
                         updatedAt: serverTimestamp()
@@ -460,7 +468,7 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                 );
 
                 const snapshot = await getDocs(q);
-                snapshot.forEach((docSnap: any) => {
+                snapshot.forEach((docSnap) => {
                     batch.update(docSnap.ref, {
                         isEstimate: true,
                         updatedAt: serverTimestamp()
@@ -480,13 +488,13 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
     // -------------------------------------------------------------------------
     return useMemo(
         () => ({
-            ...state,
+            ...(uid ? state : { projects: [], loading: false, error: null }),
             createProject,
             updateProject,
             deleteProject,
             updateProjectStatus,
         }),
-        [state, createProject, updateProject, deleteProject, updateProjectStatus]
+        [uid, state, createProject, updateProject, deleteProject, updateProjectStatus]
     );
 }
 

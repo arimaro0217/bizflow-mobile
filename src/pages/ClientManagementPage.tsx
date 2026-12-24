@@ -20,7 +20,7 @@ interface ClientManagementPageProps {
     clients: Client[];
     onCreateClient: (data: Omit<Client, 'id' | 'uid' | 'createdAt'>) => Promise<void>;
     onUpdateClient: (id: string, data: Partial<Client>) => Promise<void>;
-    onDeleteClient: (client: Client) => Promise<void>;
+    onDeleteClient: (id: string) => Promise<void>;
     onReorderClients: (orderedIds: string[]) => Promise<void>;
 }
 
@@ -63,7 +63,7 @@ export default function ClientManagementPage({
         if (!clientToDelete) return;
 
         try {
-            await onDeleteClient(clientToDelete.id as any);
+            await onDeleteClient(clientToDelete.id);
             haptic('success');
             toast.success('取引先を削除しました', {
                 icon: <CheckCircle className="w-5 h-5" />,

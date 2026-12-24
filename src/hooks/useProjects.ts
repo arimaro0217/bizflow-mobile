@@ -21,6 +21,7 @@ import {
     writeBatch
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { stripUndefined } from '../lib/firestoreUtils';
 import type { Project, Client, ProjectStatus, ProjectColor } from '../types';
 import { calculateSettlementDate } from '../lib/settlement';
 
@@ -72,7 +73,6 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
     // -------------------------------------------------------------------------
     useEffect(() => {
         if (!uid) {
-            setState({ projects: [], loading: false, error: null });
             return;
         }
 
@@ -117,9 +117,10 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
             const batch = writeBatch(db);
 
             // 1. Project作成
+            const cleanData = stripUndefined({ ...data });
             const projectRef = doc(collection(db, 'users', uid, 'projects'));
             batch.set(projectRef, {
-                ...data,
+                ...cleanData,
                 uid,
                 status: data.status ?? 'draft',
                 createdAt: serverTimestamp(),
@@ -169,8 +170,9 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
             const projectRef = doc(db, 'users', uid, 'projects', id);
 
             // 1. Project更新
+            const cleanData = stripUndefined({ ...data });
             batch.update(projectRef, {
-                ...data,
+                ...cleanData,
                 updatedAt: serverTimestamp(),
             });
 
@@ -227,7 +229,7 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
                     }
 
                     snapshot.docs.forEach((docSnap) => {
-                        const updates: any = {
+                        const updates: Record<string, unknown> = {
                             updatedAt: serverTimestamp(),
                         };
 
@@ -292,11 +294,11 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
 
     return useMemo(
         () => ({
-            ...state,
+            ...(uid ? state : { projects: [], loading: false, error: null }),
             addProject,
             updateProject,
             deleteProject,
         }),
-        [state, addProject, updateProject, deleteProject]
+        [uid, state, addProject, updateProject, deleteProject]
     );
 }

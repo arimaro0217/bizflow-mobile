@@ -11,6 +11,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { useForm, type UseFormReturn, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { startOfDay, isBefore } from 'date-fns';
 import { calculateSettlementDate } from '../../../lib/settlement';
 import type { Client, Project } from '../../../types';
 
@@ -40,9 +41,9 @@ export const projectWizardSchema = z.object({
     progress: z.number().min(0).max(100).default(0),
     urls: z.array(z.string().url('正しいURLを入力してください')).default([]), // 配列内の各文字列がURL形式
 }).refine((data) => {
-    // 終了日は開始日以降であること
+    // 終了日は開始日以降であること（時刻成分を無視して日付のみで比較）
     if (data.startDate && data.endDate) {
-        return data.endDate >= data.startDate;
+        return !isBefore(startOfDay(data.endDate), startOfDay(data.startDate));
     }
     return true;
 }, {
@@ -165,11 +166,11 @@ export function useProjectWizard(
     // -------------------------------------------------------------------------
     // ステップ別のフィールド定義
     // -------------------------------------------------------------------------
-    const stepFields: Record<WizardStep, (keyof ProjectWizardFormData)[]> = {
+    const stepFields = useMemo<Record<WizardStep, (keyof ProjectWizardFormData)[]>>(() => ({
         1: ['clientId', 'title', 'color', 'tags', 'isImportant'],
         2: ['startDate', 'endDate'],
         3: ['amount', 'progress', 'urls', 'memo'], // memoもStep3で検証
-    };
+    }), []);
 
     // -------------------------------------------------------------------------
     // ステップバリデーション

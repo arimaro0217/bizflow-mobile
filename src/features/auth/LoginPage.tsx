@@ -116,7 +116,7 @@ export function LoginPage() {
                     </button>
 
                     <p className="text-center text-gray-500 text-[10px] mt-4 opacity-30">
-                        v1.4.0 - Recurring Transaction Fix
+                        v1.5.0 - Recurring Sync & UI Improvements
                     </p>
                 </div>
             </motion.div>

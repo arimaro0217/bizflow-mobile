@@ -22,6 +22,7 @@ import {
     type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { stripUndefined } from '../lib/firestoreUtils';
 import type { Transaction } from '../types';
 
 // Firestoreから取得した生データの型
@@ -106,7 +107,6 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
     // リアルタイム監視
     useEffect(() => {
         if (!uid) {
-            setState({ transactions: [], loading: false, error: null });
             return;
         }
 
@@ -162,13 +162,14 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
     const addTransaction = useCallback(
         async (data: CreateTransactionInput): Promise<string> => {
             const collectionRef = getCollectionRef();
-            if (!collectionRef) {
+            if (!collectionRef || !uid) {
                 throw new Error('ログインが必要です');
             }
 
+            const cleanData = stripUndefined({ ...data });
             const docRef = await addDoc(collectionRef, {
                 uid,
-                ...data,
+                ...cleanData,
                 isSettled: data.isSettled ?? false,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -176,7 +177,7 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
 
             return docRef.id;
         },
-        [getCollectionRef]
+        [getCollectionRef, uid]
     );
 
     // 取引更新
@@ -185,8 +186,9 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
             if (!uid) throw new Error('ログインが必要です');
 
             const docRef = doc(db, 'users', uid, 'transactions', id);
+            const cleanData = stripUndefined({ ...data });
             await updateDoc(docRef, {
-                ...data,
+                ...cleanData,
                 updatedAt: serverTimestamp(),
             });
         },
@@ -206,12 +208,12 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
 
     return useMemo(
         () => ({
-            ...state,
+            ...(uid ? state : { transactions: [], loading: false, error: null }),
             addTransaction,
             updateTransaction,
             deleteTransaction,
         }),
-        [state, addTransaction, updateTransaction, deleteTransaction]
+        [uid, state, addTransaction, updateTransaction, deleteTransaction]
     );
 }
 

@@ -34,7 +34,7 @@ interface ProjectCreateWizardProps {
     initialClientId?: string; // 新規作成後の戻り用
     initialProject?: Project; // 編集・コピーモード用
     isCopyMode?: boolean; // コピーモード
-    onSubmit: (data: any) => Promise<void>;
+    onSubmit: (data: ProjectWizardFormData & { client: Client }) => Promise<void>;
     onCreateClient?: () => void;
 }
 
@@ -125,22 +125,30 @@ export function ProjectCreateWizard({
         if (open) {
             // 開いた時にリセット
             resetWizard();
+            if (!initialProject && !initialClientId) {
+                setSelectedClient(null);
+            }
         }
-    }, [open, resetWizard]);
+    }, [open, resetWizard, initialProject, initialClientId]);
 
     // 編集モード時または新規作成戻り時のクライアント復元
     useEffect(() => {
+        if (!open) return;
         if (clients.length > 0) {
             const cid = watchedValues.clientId || initialClientId;
-            if (watchedValues.clientId !== cid) {
-                setValue('clientId', cid as string);
+            if (cid && watchedValues.clientId !== cid) {
+                setValue('clientId', cid);
             }
-            if (cid && cid !== selectedClient?.id) {
-                const client = clients.find(c => c.id === cid);
-                if (client) setSelectedClient(client);
+            if (cid) {
+                if (cid !== selectedClient?.id) {
+                    const client = clients.find(c => c.id === cid);
+                    setSelectedClient(client || null);
+                }
+            } else if (selectedClient !== null) {
+                setSelectedClient(null);
             }
         }
-    }, [watchedValues.clientId, initialClientId, clients, setValue, selectedClient?.id]);
+    }, [open, watchedValues.clientId, initialClientId, clients, setValue, selectedClient]);
 
     // クライアント選択時の処理
     const handleClientSelect = useCallback(

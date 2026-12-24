@@ -40,6 +40,7 @@ export function TransactionForm({
     open,
     onOpenChange,
     onSubmit,
+    clients = [],
     onOpenClientSheet = () => { },
     initialDate = new Date(),
     selectedClient = null,
@@ -89,9 +90,11 @@ export function TransactionForm({
         }
     }, [reset, initialTransaction, initialDate, selectedClient]);
 
+    const formForSync = { setValue } as Parameters<typeof useFormSync<TransactionFormData>>[0]['form'];
+
     // フォーム同期フックの使用
     useFormSync({
-        form: { setValue } as any,
+        form: formForSync,
         open,
         selectedClient,
         clientIdField: 'clientId',
@@ -130,7 +133,7 @@ export function TransactionForm({
             });
             closeKeypad();
             onOpenChange(false);
-        } catch (error) {
+        } catch {
             // エラー時はフォームを閉じない
         }
     };
@@ -224,7 +227,7 @@ export function TransactionForm({
                     label="取引先（任意）"
                     placeholder="取引先を選択..."
                     value={watchedValues.clientId}
-                    displayValue={selectedClient?.name}
+                    displayValue={selectedClient?.name || clients.find(c => c.id === watchedValues.clientId)?.name}
                     onClick={() => onOpenClientSheet()}
                 />
 

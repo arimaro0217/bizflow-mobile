@@ -120,7 +120,7 @@ function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps
 
             {/* コンテンツ */}
             <motion.div
-                {...(bind() as any)}
+                {...(bind() as Record<string, unknown>)}
                 style={{ x: offsetX }}
                 className="relative bg-surface-light p-4 rounded-xl touch-pan-y"
             >    <div className="flex items-center justify-between">

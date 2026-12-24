@@ -11,7 +11,7 @@ import { TransactionForm } from '../features/transactions';
 import { ToggleSwitch, Skeleton, ConfirmDrawer } from '../components/ui';
 import { useAppStore } from '../stores/appStore';
 import { ProjectCreateWizard } from '../features/projects/components/ProjectCreateWizard';
-import { useTransactions, useClients, type CreateTransactionInput, type CreateClientInput, useHaptic, useProjects, useProjectOperations } from '../hooks';
+import { useTransactions, useClients, type CreateTransactionInput, type CreateClientInput, useHaptic, useProjectOperations } from '../hooks';
 import type { Client, Transaction, ClientFormData, ProjectColor, Project } from '../types';
 import RecurringSettings from './RecurringSettings';
 import SettingsPage from './SettingsPage';
@@ -55,13 +55,11 @@ export default function Dashboard() {
     // Firestoreからリアルタイムでデータを取得
     const { transactions, loading: transactionsLoading, addTransaction, updateTransaction, deleteTransaction } = useTransactions(user?.uid);
     const { clients, addClient, updateClient, deleteClient, updateClientsOrder } = useClients(user?.uid);
-    const { projects, addProject } = useProjects(user?.uid);
-    const { updateProject, deleteProject } = useProjectOperations(user?.uid);
+    const { projects, createProject, updateProject, deleteProject } = useProjectOperations(user?.uid);
 
     // 日付詳細ポップアップの状態（各カレンダーから引き上げ）
     const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false);
     const [detailDate, setDetailDate] = useState<Date | null>(null);
-    const [detailTransactions, setDetailTransactions] = useState<Transaction[]>([]);
     const [isEditingFromDetail, setIsEditingFromDetail] = useState(false);
 
     // デバッグ: トランザクションのロード状況を確認
@@ -96,6 +94,12 @@ export default function Dashboard() {
             return dateB.getTime() - dateA.getTime();
         });
     }, [transactions, projects]);
+
+    // 日付詳細ポップアップに表示するトランザクションを常に最新データから導出
+    const detailTransactions = useMemo(() => {
+        if (!detailDate) return [];
+        return filterTransactionsByDate(displayTransactions, detailDate, viewMode);
+    }, [displayTransactions, detailDate, viewMode]);
 
     // 編集中のステート
     const [editingClient, setEditingClient] = useState<Client | null>(null);
@@ -262,7 +266,7 @@ export default function Dashboard() {
                 }
             }
             setIsClientFormOpen(false); // 成功したら閉じる
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('処理エラー:', error);
             // useClients側でエラーを投げているため、ここでキャッチして表示
             // エラーメッセージがあれば表示、なければ汎用エラー
@@ -353,6 +357,7 @@ export default function Dashboard() {
         if (editingProject && !isCopyMode) {
             // 更新
             await updateProject(editingProject.id, {
+                clientId: data.clientId,
                 title: data.title,
                 startDate: data.startDate,
                 endDate: data.endDate,
@@ -367,7 +372,7 @@ export default function Dashboard() {
             toast.success('案件を更新しました');
         } else {
             // 新規作成
-            await addProject({
+            await createProject({
                 clientId: data.clientId,
                 title: data.title,
                 startDate: data.startDate,
@@ -396,13 +401,7 @@ export default function Dashboard() {
     // カレンダーの日付クリック時の処理
     const handleDateClick = (date: Date) => {
         setSelectedDate(date);
-
-        // その日のトランザクションを取得して詳細表示を更新
-        const dayTxs = filterTransactionsByDate(displayTransactions, date, viewMode);
         setDetailDate(date);
-        setDetailTransactions(dayTxs);
-        // シートを開くかどうかはカレンダーコンポーネント側でのみ判断される
-        // （ダブルクリックや特定条件でのみ通知が来る）
     };
 
     // カレンダーの日付追加（ダブルタップ等）時の処理
@@ -561,7 +560,7 @@ export default function Dashboard() {
                 clients={clients}
                 onCreateClient={handleCreateClient}
                 onUpdateClient={updateClient}
-                onDeleteClient={handleDeleteClient}
+                onDeleteClient={deleteClient}
                 onReorderClients={handleReorderClients}
             />
         );
@@ -660,6 +659,7 @@ export default function Dashboard() {
                 whileTap={{ scale: 0.9 }}
                 onClick={() => {
                     if (viewMode === 'project') {
+                        setEditingProject(undefined);
                         setIsCopyMode(false);
                         setIsProjectWizardOpen(true);
                     } else {
@@ -684,6 +684,7 @@ export default function Dashboard() {
                     if (!open) {
                         setEditingProject(undefined);
                         setIsCopyMode(false);
+                        setCreatedClientId(null);
                     }
                 }}
                 clients={clients}
@@ -745,7 +746,7 @@ export default function Dashboard() {
                     if (!open) setEditingClient(null);
                 }}
                 onSubmit={handleCreateClient}
-
+                initialClient={editingClient}
             />
 
             <ConfirmDrawer

@@ -21,6 +21,7 @@ import {
     type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { stripUndefined } from '../lib/firestoreUtils';
 import type { RecurringMaster } from '../types';
 
 // Firestoreから取得した生データの型
@@ -98,7 +99,6 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
     // リアルタイム監視
     useEffect(() => {
         if (!uid) {
-            setState({ masters: [], loading: false, error: null });
             return;
         }
 
@@ -150,7 +150,7 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
     const addRecurringMaster = useCallback(
         async (data: CreateRecurringMasterInput): Promise<string> => {
             const collectionRef = getCollectionRef();
-            if (!collectionRef) {
+            if (!collectionRef || !uid) {
                 throw new Error('ログインが必要です');
             }
 
@@ -174,7 +174,7 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
 
             return docRef.id;
         },
-        [getCollectionRef]
+        [getCollectionRef, uid]
     );
 
     // マスタ更新
@@ -183,8 +183,9 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
             if (!uid) throw new Error('ログインが必要です');
 
             const docRef = doc(db, 'users', uid, 'recurring_masters', id);
+            const cleanData = stripUndefined({ ...data });
             await updateDoc(docRef, {
-                ...data,
+                ...cleanData,
                 updatedAt: serverTimestamp(),
             });
         },
@@ -204,12 +205,12 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
 
     return useMemo(
         () => ({
-            ...state,
+            ...(uid ? state : { masters: [], loading: false, error: null }),
             addRecurringMaster,
             updateRecurringMaster,
             deleteRecurringMaster,
         }),
-        [state, addRecurringMaster, updateRecurringMaster, deleteRecurringMaster]
+        [uid, state, addRecurringMaster, updateRecurringMaster, deleteRecurringMaster]
     );
 }
 

@@ -119,10 +119,6 @@ export function Calendar({
             if (dayTxs.length > 0) {
                 // Dashboard側に通知
                 onDetailOpenChange?.(true);
-                // Dashboard側でこれらが更新されるように、Dashboardに handleDateClick で渡すか、
-                // あるいは Dashboard側でも計算し直す。
-                // ここでは Dashboard の onDateClick に任せるのが筋がいい。
-                onDateClick?.(day);
             } else {
                 // 取引がない場合は登録画面へ
                 onDateDoubleClick?.(day);

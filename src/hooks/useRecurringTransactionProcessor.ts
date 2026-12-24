@@ -16,8 +16,11 @@ import {
     getDocs,
     writeBatch,
     serverTimestamp,
+    deleteField,
+    type DocumentReference,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { stripUndefined } from '../lib/firestoreUtils';
 import {
     generateTransactionsFromMaster,
     needsAutoExtension,
@@ -30,12 +33,43 @@ import type { CreateRecurringMasterInput } from './useRecurringMasters';
 // 更新モード
 export type UpdateMode = 'single' | 'future';
 
+type BatchOp =
+    | { type: 'set'; ref: DocumentReference; data: Record<string, unknown> }
+    | { type: 'update'; ref: DocumentReference; data: Record<string, unknown> }
+    | { type: 'delete'; ref: DocumentReference };
+
+const BATCH_CHUNK_SIZE = 450;
+
+async function commitInChunks(ops: BatchOp[]): Promise<void> {
+    for (let i = 0; i < ops.length; i += BATCH_CHUNK_SIZE) {
+        const chunk = ops.slice(i, i + BATCH_CHUNK_SIZE);
+        const batch = writeBatch(db);
+        for (const op of chunk) {
+            if (op.type === 'set') {
+                batch.set(op.ref, op.data);
+            } else if (op.type === 'update') {
+                batch.update(op.ref, op.data);
+            } else {
+                batch.delete(op.ref);
+            }
+        }
+        await batch.commit();
+    }
+}
+
 interface ProcessorActions {
     /** 定期取引マスタを作成し、トランザクションを一括生成 */
     createRecurringWithTransactions: (
         masterData: CreateRecurringMasterInput,
         clients: Client[]
     ) => Promise<string>;
+
+    /** 定期取引マスタを更新し、未消込トランザクションを再同期 */
+    updateRecurringMasterWithTransactions: (
+        masterId: string,
+        masterData: CreateRecurringMasterInput,
+        clients: Client[]
+    ) => Promise<void>;
 
     /** 定期取引を更新（Googleカレンダー方式） */
     updateRecurringTransaction: (
@@ -70,7 +104,7 @@ export function useRecurringTransactionProcessor(
         async (masterData: CreateRecurringMasterInput, clients: Client[]): Promise<string> => {
             if (!uid) throw new Error('ログインが必要です');
 
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
             // 1. マスタを作成
             const masterRef = doc(collection(db, 'users', uid, 'recurring_masters'));
@@ -91,7 +125,7 @@ export function useRecurringTransactionProcessor(
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
             };
-            batch.set(masterRef, masterDoc);
+            ops.push({ type: 'set', ref: masterRef, data: masterDoc });
 
             // 2. トランザクションを生成
             const tempMaster: RecurringMaster = {
@@ -119,23 +153,123 @@ export function useRecurringTransactionProcessor(
             const transactionsRef = collection(db, 'users', uid, 'transactions');
             for (const tx of transactions) {
                 const txRef = doc(transactionsRef);
-                
-                const cleanTx = Object.fromEntries(
-                    Object.entries(tx).filter(([_, v]) => v !== undefined)
-                );
-
-                batch.set(txRef, {
-                    ...cleanTx,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp(),
+                const cleanTx = stripUndefined({ ...tx });
+                ops.push({
+                    type: 'set',
+                    ref: txRef,
+                    data: {
+                        ...cleanTx,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                    },
                 });
             }
 
             // 4. コミット
-            await batch.commit();
+            await commitInChunks(ops);
 
             console.log(`定期取引を作成しました: ${transactions.length}件のトランザクションを生成`);
             return masterRef.id;
+        },
+        [uid]
+    );
+
+    /**
+     * 定期取引マスタを更新し、未消込・未逸脱トランザクションを再同期
+     */
+    const updateRecurringMasterWithTransactions = useCallback(
+        async (
+            masterId: string,
+            masterData: CreateRecurringMasterInput,
+            clients: Client[]
+        ): Promise<void> => {
+            if (!uid) throw new Error('ログインが必要です');
+
+            const ops: BatchOp[] = [];
+
+            // 1. マスタを更新（解除された任意フィールドはdeleteField/nullで明示的にクリア）
+            const masterRef = doc(db, 'users', uid, 'recurring_masters', masterId);
+            const masterUpdate: Record<string, unknown> = {
+                title: masterData.title,
+                baseAmount: masterData.baseAmount,
+                type: masterData.type,
+                clientId: masterData.clientId ? masterData.clientId : deleteField(),
+                categoryId: masterData.categoryId ? masterData.categoryId : deleteField(),
+                memo: masterData.memo ? masterData.memo : deleteField(),
+                frequency: masterData.frequency,
+                dayOfPeriod: masterData.dayOfPeriod,
+                monthOfYear: masterData.monthOfYear ? masterData.monthOfYear : deleteField(),
+                startDate: masterData.startDate,
+                endDate: masterData.endDate ?? null,
+                isActive: masterData.isActive ?? true,
+                updatedAt: serverTimestamp(),
+            };
+            ops.push({ type: 'update', ref: masterRef, data: masterUpdate });
+
+            // 2. 既存トランザクションを取得
+            const transactionsRef = collection(db, 'users', uid, 'transactions');
+            const q = query(transactionsRef, where('recurringMasterId', '==', masterId));
+            const snapshot = await getDocs(q);
+
+            const preservedDates = new Set<string>();
+            for (const docSnap of snapshot.docs) {
+                const data = docSnap.data();
+                // 消込済み・個別変更済みは保持し、その予定日を記録
+                if (data.isSettled === true || data.isDetached === true) {
+                    const instDate = data.recurringInstanceDate?.toDate?.() ?? data.recurringInstanceDate;
+                    if (instDate instanceof Date) {
+                        preservedDates.add(`${instDate.getFullYear()}-${instDate.getMonth()}-${instDate.getDate()}`);
+                    }
+                    continue;
+                }
+                // 未消込・未逸脱のものは一旦削除して新設定で再生成
+                ops.push({ type: 'delete', ref: doc(db, 'users', uid, 'transactions', docSnap.id) });
+            }
+
+            // 3. 新しい設定でトランザクションを生成（保持対象の日付は除外）
+            const updatedMaster: RecurringMaster = {
+                id: masterId,
+                uid,
+                title: masterData.title,
+                baseAmount: masterData.baseAmount,
+                type: masterData.type,
+                clientId: masterData.clientId,
+                categoryId: masterData.categoryId,
+                memo: masterData.memo,
+                frequency: masterData.frequency,
+                dayOfPeriod: masterData.dayOfPeriod,
+                monthOfYear: masterData.monthOfYear,
+                startDate: masterData.startDate,
+                endDate: masterData.endDate ?? null,
+                isActive: masterData.isActive ?? true,
+                createdAt: null,
+                updatedAt: null,
+            };
+
+            const newTransactions = generateTransactionsFromMaster(updatedMaster, clients, uid);
+            for (const tx of newTransactions) {
+                const instDate = tx.recurringInstanceDate;
+                if (instDate) {
+                    const dateKey = `${instDate.getFullYear()}-${instDate.getMonth()}-${instDate.getDate()}`;
+                    if (preservedDates.has(dateKey)) {
+                        continue;
+                    }
+                }
+                const txRef = doc(transactionsRef);
+                const cleanTx = stripUndefined({ ...tx });
+                ops.push({
+                    type: 'set',
+                    ref: txRef,
+                    data: {
+                        ...cleanTx,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                    },
+                });
+            }
+
+            await commitInChunks(ops);
+            console.log(`定期取引マスタを更新しました: ${masterId}`);
         },
         [uid]
     );
@@ -162,10 +296,7 @@ export function useRecurringTransactionProcessor(
                 // Case: この予定のみ変更
                 // ========================================
                 const txRef = doc(db, 'users', uid, 'transactions', transaction.id);
-                
-                const cleanNewData = Object.fromEntries(
-                    Object.entries(newData).filter(([_, v]) => v !== undefined)
-                );
+                const cleanNewData = stripUndefined({ ...newData });
 
                 batch.update(txRef, {
                     ...cleanNewData,
@@ -180,7 +311,7 @@ export function useRecurringTransactionProcessor(
 
                 // 1. マスタを更新
                 const masterRef = doc(db, 'users', uid, 'recurring_masters', transaction.recurringMasterId);
-                const masterUpdateData: Record<string, any> = {
+                const masterUpdateData: Record<string, unknown> = {
                     updatedAt: serverTimestamp(),
                 };
                 if (newData.amount !== undefined) {
@@ -222,11 +353,9 @@ export function useRecurringTransactionProcessor(
                     const txRef = doc(db, 'users', uid, 'transactions', docSnap.id);
 
                     // 更新データを構築
-                    const cleanNewData = Object.fromEntries(
-                        Object.entries(newData).filter(([_, v]) => v !== undefined)
-                    );
+                    const cleanNewData = stripUndefined({ ...newData });
 
-                    const updateData: Record<string, any> = {
+                    const updateData: Record<string, unknown> = {
                         ...cleanNewData,
                         updatedAt: serverTimestamp(),
                     };
@@ -316,10 +445,7 @@ export function useRecurringTransactionProcessor(
                 const transactionsRef = collection(db, 'users', uid, 'transactions');
                 for (const tx of newTransactions) {
                     const txRef = doc(transactionsRef);
-                    
-                    const cleanTx = Object.fromEntries(
-                        Object.entries(tx).filter(([_, v]) => v !== undefined)
-                    );
+                    const cleanTx = stripUndefined({ ...tx });
 
                     batch.set(txRef, {
                         ...cleanTx,
@@ -340,6 +466,7 @@ export function useRecurringTransactionProcessor(
 
     return {
         createRecurringWithTransactions,
+        updateRecurringMasterWithTransactions,
         updateRecurringTransaction,
         deleteRecurringWithTransactions,
         autoExtendRecurringTransactions,

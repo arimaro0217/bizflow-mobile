@@ -16,6 +16,25 @@ interface KeypadProps {
 
 type Operator = '+' | '-' | '×' | '÷' | null;
 
+const calculate = (left: string, right: string, op: Operator): string => {
+    const a = new Decimal(left);
+    const b = new Decimal(right);
+
+    switch (op) {
+        case '+':
+            return a.plus(b).toFixed(0);
+        case '-':
+            return a.minus(b).toFixed(0);
+        case '×':
+            return a.times(b).toFixed(0);
+        case '÷':
+            if (b.isZero()) return '0';
+            return a.dividedBy(b).toFixed(0);
+        default:
+            return right;
+    }
+};
+
 export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) {
     const { isKeypadOpen, closeKeypad } = useAppStore();
     const [displayValue, setDisplayValue] = useState(initialValue || '0');
@@ -87,25 +106,6 @@ export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) 
         setOperator(op);
         setWaitingForOperand(true);
     }, [previousValue, displayValue, operator, waitingForOperand, haptic]);
-
-    const calculate = (left: string, right: string, op: Operator): string => {
-        const a = new Decimal(left);
-        const b = new Decimal(right);
-
-        switch (op) {
-            case '+':
-                return a.plus(b).toFixed(0);
-            case '-':
-                return a.minus(b).toFixed(0);
-            case '×':
-                return a.times(b).toFixed(0);
-            case '÷':
-                if (b.isZero()) return '0';
-                return a.dividedBy(b).toFixed(0);
-            default:
-                return right;
-        }
-    };
 
     const handleClear = useCallback(() => {
         haptic('medium');

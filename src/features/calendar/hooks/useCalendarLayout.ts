@@ -11,7 +11,7 @@
 // =============================================================================
 
 import { useMemo } from 'react';
-import { format, isSameDay, isAfter, isBefore, eachDayOfInterval } from 'date-fns';
+import { format, isSameDay, isAfter, isBefore, eachDayOfInterval, startOfDay, endOfDay } from 'date-fns';
 import { getDisplayDate } from '../../../lib/transactionHelpers';
 import type { ViewMode } from '../../../stores/appStore';
 import type { Project, Transaction } from '../../../types';
@@ -55,8 +55,8 @@ export function useCalendarLayout(
 
     return useMemo(() => {
         const today = new Date();
-        const start = allDates[0];
-        const end = allDates[allDates.length - 1];
+        const start = startOfDay(allDates[0]);
+        const end = endOfDay(allDates[allDates.length - 1]);
 
         const days: CalendarDay[] = allDates.map(date => ({
             date,
@@ -89,15 +89,15 @@ export function useCalendarLayout(
         let maxRowIndex = 0;
 
         for (const project of sortedProjects) {
-            const pStart = project.startDate!;
-            const pEnd = project.endDate!;
+            const pStart = startOfDay(project.startDate!);
+            const pEnd = endOfDay(project.endDate!);
 
             // 範囲外判定（高速化）
             if (isAfter(pStart, end) || isBefore(pEnd, start)) continue;
 
             // 表示範囲と案件期間の交差取得
-            const effectiveStart = isBefore(pStart, start) ? start : pStart;
-            const effectiveEnd = isAfter(pEnd, end) ? end : pEnd;
+            const effectiveStart = startOfDay(isBefore(pStart, start) ? start : pStart);
+            const effectiveEnd = startOfDay(isAfter(pEnd, end) ? end : pEnd);
 
             // 日付ループ生成も最適化（都度eachDayOfInterval呼び出しを避ける）
             // しかし日付計算は軽量なので、可読性重視でループ処理
@@ -182,7 +182,7 @@ export function useCalendarLayout(
             transactionsByDate,
             maxRowIndex,
         };
-    }, [currentDate, sortedProjects, transactions, viewMode]);
+    }, [currentDate, allDates, sortedProjects, transactions, financeViewMode]);
 }
 
 export default useCalendarLayout;

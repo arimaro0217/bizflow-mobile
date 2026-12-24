@@ -22,6 +22,7 @@ import {
     type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { stripUndefined } from '../lib/firestoreUtils';
 import type { Client } from '../types';
 import { SUBSCRIPTION_LIMITS, CURRENT_PLAN } from '../config/subscription';
 
@@ -85,7 +86,6 @@ export function useClients(uid: string | undefined): UseClientsReturn {
     // リアルタイム監視
     useEffect(() => {
         if (!uid) {
-            setState({ clients: [], loading: false, error: null });
             return;
         }
 
@@ -137,19 +137,20 @@ export function useClients(uid: string | undefined): UseClientsReturn {
             }
 
             const collectionRef = getCollectionRef();
-            if (!collectionRef) {
+            if (!collectionRef || !uid) {
                 throw new Error('ログインが必要です');
             }
 
+            const cleanData = stripUndefined({ ...data });
             const docRef = await addDoc(collectionRef, {
                 uid,
-                ...data,
+                ...cleanData,
                 createdAt: serverTimestamp(),
             });
 
             return docRef.id;
         },
-        [getCollectionRef, state.clients.length]
+        [getCollectionRef, state.clients.length, uid]
     );
 
     // 取引先更新
@@ -158,7 +159,8 @@ export function useClients(uid: string | undefined): UseClientsReturn {
             if (!uid) throw new Error('ログインが必要です');
 
             const docRef = doc(db, 'users', uid, 'clients', id);
-            await updateDoc(docRef, data);
+            const cleanData = stripUndefined({ ...data });
+            await updateDoc(docRef, cleanData);
         },
         [uid]
     );
@@ -191,13 +193,13 @@ export function useClients(uid: string | undefined): UseClientsReturn {
 
     return useMemo(
         () => ({
-            ...state,
+            ...(uid ? state : { clients: [], loading: false, error: null }),
             addClient,
             updateClient,
             deleteClient,
             updateClientsOrder,
         }),
-        [state, addClient, updateClient, deleteClient, updateClientsOrder]
+        [uid, state, addClient, updateClient, deleteClient, updateClientsOrder]
     );
 }
 
