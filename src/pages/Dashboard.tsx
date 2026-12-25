@@ -762,6 +762,10 @@ export default function Dashboard() {
                     setShowReport(false);
                     setDetailProjectId(project.id);
                 }}
+                onSelectTransaction={(tx) => {
+                    setShowReport(false);
+                    handleEditTransaction(tx);
+                }}
                 onSettleTransaction={handleToggleSettle}
             />
         );
@@ -989,9 +993,11 @@ export default function Dashboard() {
                 transactions={displayTransactions}
                 clients={clients}
                 onAddExpense={(projectId) => {
+                    const targetProject = projects.find((p) => p.id === projectId);
+                    const projectDefaultDate = targetProject?.endDate || targetProject?.startDate || new Date();
                     setDetailProjectId(null);
                     setReturnToProjectId(projectId);
-                    setFormInitialDate(new Date());
+                    setFormInitialDate(projectDefaultDate);
                     setEditingTransaction(null);
                     setTransactionClient(null);
                     setTxPreset({ type: 'expense', memo: '外注費', projectId });

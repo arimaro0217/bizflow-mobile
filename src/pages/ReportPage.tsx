@@ -50,6 +50,7 @@ interface ReportPageProps {
     monthlyGoal?: string;
     onUpdateMonthlyGoal?: (goal: string) => void;
     onSelectProject?: (project: Project) => void;
+    onSelectTransaction?: (transaction: Transaction) => void;
     onSettleTransaction?: (transaction: Transaction) => void;
 }
 
@@ -73,6 +74,7 @@ export default function ReportPage({
     monthlyGoal = '',
     onUpdateMonthlyGoal,
     onSelectProject,
+    onSelectTransaction,
     onSettleTransaction,
 }: ReportPageProps) {
     const [period, setPeriod] = useState<ReportPeriod>('month');
@@ -562,18 +564,28 @@ export default function ReportPage({
                                             ? clients.find((c) => c.id === tx.clientId)?.name
                                             : undefined;
                                         const dueDate = tx.settlementDate || tx.transactionDate;
+                                        const currentYear = new Date().getFullYear();
+                                        const dueLabel = dueDate
+                                            ? dueDate.getFullYear() === currentYear
+                                                ? format(dueDate, 'M/d予定')
+                                                : format(dueDate, 'yyyy/M/d予定')
+                                            : null;
                                         return (
                                             <div
                                                 key={tx.id}
                                                 className="flex items-center justify-between gap-2 p-2.5 bg-surface-dark rounded-xl"
                                             >
-                                                <div className="min-w-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onSelectTransaction?.(tx)}
+                                                    className="min-w-0 flex-1 text-left"
+                                                >
                                                     <p className="text-xs font-medium text-white truncate">
                                                         {tx.memo?.split('\n')[0] || clientName || (tx.type === 'income' ? '入金予定' : '支払予定')}
                                                     </p>
                                                     <div className="flex items-center gap-2 mt-0.5 text-[11px] text-gray-400">
                                                         {clientName && <span className="truncate">{clientName}</span>}
-                                                        {dueDate && <span className="shrink-0">{format(dueDate, 'M/d予定')}</span>}
+                                                        {dueLabel && <span className="shrink-0 text-amber-300/80">{dueLabel}</span>}
                                                         <span className={cn(
                                                             'font-bold tabular-nums shrink-0',
                                                             tx.type === 'income' ? 'text-income' : 'text-expense'
@@ -581,7 +593,7 @@ export default function ReportPage({
                                                             {formatCurrency(tx.amount, { showSign: true })}
                                                         </span>
                                                     </div>
-                                                </div>
+                                                </button>
                                                 {onSettleTransaction && (
                                                     <button
                                                         type="button"
