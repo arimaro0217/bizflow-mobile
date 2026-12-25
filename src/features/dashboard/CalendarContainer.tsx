@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Briefcase, Wallet, TrendingUp, TrendingDown, PieChart, CalendarClock } from 'lucide-react';
 import { startOfMonth, isSameMonth, format } from 'date-fns';
 import { ja } from 'date-fns/locale';
@@ -269,58 +269,54 @@ export function CalendarContainer({
                 </div>
             )}
 
-            {/* コンテンツエリア: モード切り替え */}
-            <AnimatePresence mode="wait">
-                {viewMode === 'project' ? (
-                    <motion.div
-                        key="project"
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -20 }}
-                        transition={{ duration: 0.2 }}
-                    >
-                        <SmartCalendar
-                            projects={projects}
-                            transactions={transactions}
-                            clients={clients}
-                            onDateClick={onDateClick}
-                            onDateDoubleClick={onDateDoubleClick}
-                            onProjectClick={onProjectClick}
-                            onProjectCopy={onProjectCopy}
-                            onTransactionClick={onTransactionClick}
-                            onTransactionDelete={onTransactionDelete}
-                            onBatchSettle={onBatchSettle}
-                            openDetailSheet={openDetailSheet}
-                            detailDate={detailDate}
-                            detailTransactions={detailTransactions}
-                            onDetailOpenChange={onDetailOpenChange}
-                        />
-                    </motion.div>
-                ) : (
-                    <motion.div
-                        key="cashflow"
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: 20 }}
-                        transition={{ duration: 0.2 }}
-                    >
-                        <Calendar
-                            transactions={calendarTransactions}
-                            fullTransactions={transactions}
-                            clients={clients}
-                            onTransactionClick={onTransactionClick}
-                            onDateClick={onDateClick}
-                            onDateDoubleClick={onDateDoubleClick}
-                            onTransactionDelete={onTransactionDelete}
-                            onBatchSettle={onBatchSettle}
-                            openDetailSheet={openDetailSheet}
-                            detailDate={detailDate}
-                            detailTransactions={detailTransactions}
-                            onDetailOpenChange={onDetailOpenChange}
-                        />
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {/* コンテンツエリア: 待ち時間ゼロで即座に切り替え */}
+            {viewMode === 'project' ? (
+                <motion.div
+                    key="project"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.1 }}
+                >
+                    <SmartCalendar
+                        projects={projects}
+                        transactions={transactions}
+                        clients={clients}
+                        onDateClick={onDateClick}
+                        onDateDoubleClick={onDateDoubleClick}
+                        onProjectClick={onProjectClick}
+                        onProjectCopy={onProjectCopy}
+                        onTransactionClick={onTransactionClick}
+                        onTransactionDelete={onTransactionDelete}
+                        onBatchSettle={onBatchSettle}
+                        openDetailSheet={openDetailSheet}
+                        detailDate={detailDate}
+                        detailTransactions={detailTransactions}
+                        onDetailOpenChange={onDetailOpenChange}
+                    />
+                </motion.div>
+            ) : (
+                <motion.div
+                    key="cashflow"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.1 }}
+                >
+                    <Calendar
+                        transactions={calendarTransactions}
+                        fullTransactions={transactions}
+                        clients={clients}
+                        onTransactionClick={onTransactionClick}
+                        onDateClick={onDateClick}
+                        onDateDoubleClick={onDateDoubleClick}
+                        onTransactionDelete={onTransactionDelete}
+                        onBatchSettle={onBatchSettle}
+                        openDetailSheet={openDetailSheet}
+                        detailDate={detailDate}
+                        detailTransactions={detailTransactions}
+                        onDetailOpenChange={onDetailOpenChange}
+                    />
+                </motion.div>
+            )}
         </div>
     );
 }

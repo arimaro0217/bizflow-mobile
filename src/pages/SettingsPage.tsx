@@ -3,10 +3,11 @@
 // =============================================================================
 
 import { useState } from 'react';
-import { ArrowLeft, LayoutDashboard, PieChart, Repeat, Building2, LogOut, ChevronRight } from 'lucide-react';
+import { ArrowLeft, LayoutDashboard, PieChart, Repeat, Building2, Bot, LogOut, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useAuth } from '../features/auth';
+import { ChatGptIntegrationSheet } from '../features/settings/ChatGptIntegrationSheet';
 import { cn } from '../lib/utils';
 import { ConfirmDrawer } from '../components/ui';
 
@@ -16,7 +17,7 @@ interface SettingsPageProps {
 }
 
 interface MenuItem {
-    id: 'dashboard' | 'report' | 'recurring' | 'clients' | 'logout';
+    id: 'dashboard' | 'report' | 'recurring' | 'clients' | 'chatgpt' | 'logout';
     label: string;
     description: string;
     icon: React.ElementType;
@@ -54,6 +55,13 @@ const menuItems: MenuItem[] = [
         color: 'text-orange-400',
     },
     {
+        id: 'chatgpt',
+        label: 'ChatGPT 連携',
+        description: 'APIキー発行とCustom GPT設定',
+        icon: Bot,
+        color: 'text-emerald-400',
+    },
+    {
         id: 'logout',
         label: 'ログアウト',
         description: 'アカウントからログアウト',
@@ -66,10 +74,13 @@ const menuItems: MenuItem[] = [
 export default function SettingsPage({ onBack, onNavigate }: SettingsPageProps) {
     const { signOut } = useAuth();
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+    const [showChatGptSheet, setShowChatGptSheet] = useState(false);
 
     const handleItemClick = (id: MenuItem['id']) => {
         if (id === 'logout') {
             setShowLogoutConfirm(true);
+        } else if (id === 'chatgpt') {
+            setShowChatGptSheet(true);
         } else {
             onNavigate(id);
         }
@@ -136,7 +147,7 @@ export default function SettingsPage({ onBack, onNavigate }: SettingsPageProps) 
                 </div>
 
                 <div className="mt-8 text-center">
-                    <p className="text-xs text-gray-600">GANTACT v1.6.0</p>
+                    <p className="text-xs text-gray-600">GANTACT v1.6.1</p>
                 </div>
             </div>
 
@@ -147,6 +158,11 @@ export default function SettingsPage({ onBack, onNavigate }: SettingsPageProps) 
                 confirmLabel="ログアウト"
                 variant="destructive"
                 onConfirm={signOut}
+            />
+
+            <ChatGptIntegrationSheet
+                open={showChatGptSheet}
+                onOpenChange={setShowChatGptSheet}
             />
         </AppLayout >
     );

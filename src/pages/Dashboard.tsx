@@ -55,6 +55,7 @@ export default function Dashboard() {
     const [txPreset, setTxPreset] = useState<TransactionPreset | null>(null);
     const [cashCalibration, setCashCalibration] = useState<CashCalibration>(() => getSavedCashCalibration());
     const [monthlyGoal, setMonthlyGoal] = useState<string>(() => getSavedMonthlyGoal());
+    const [optimisticSettledMap, setOptimisticSettledMap] = useState<Record<string, boolean>>({});
 
     const handleUpdateCalibration = (cal: CashCalibration) => {
         saveCashCalibration(cal);
@@ -120,13 +121,19 @@ export default function Dashboard() {
             .filter(p => !linkedProjectIds.has(p.id) && p.endDate && p.status !== 'completed')
             .map(convertProjectToTransaction);
 
-        // Firestoreの取引データと仮想データを統合し、日付の降順でソート
-        return [...transactions, ...virtualTransactions].sort((a: Transaction, b: Transaction) => {
-            const dateA = a.transactionDate || new Date(0);
-            const dateB = b.transactionDate || new Date(0);
-            return dateB.getTime() - dateA.getTime();
-        });
-    }, [transactions, projects]);
+        // Firestoreの取引データと仮想データを統合し、楽観的消込状態と日付降順ソートを反映
+        return [...transactions, ...virtualTransactions]
+            .map((tx) =>
+                tx.id in optimisticSettledMap
+                    ? { ...tx, isSettled: optimisticSettledMap[tx.id] }
+                    : tx
+            )
+            .sort((a: Transaction, b: Transaction) => {
+                const dateA = a.transactionDate || new Date(0);
+                const dateB = b.transactionDate || new Date(0);
+                return dateB.getTime() - dateA.getTime();
+            });
+    }, [transactions, projects, optimisticSettledMap]);
 
     // 日付詳細ポップアップに表示するトランザクションを常に最新データから導出
     const detailTransactions = useMemo(() => {
@@ -210,62 +217,102 @@ export default function Dashboard() {
         setIsTransactionFormOpen(true);
     };
 
-    const handleToggleSettle = async (transaction: Transaction) => {
+    const handleToggleSettle = (transaction: Transaction) => {
         if (transaction.id.startsWith('project-virtual-')) return;
         const nextSettled = !transaction.isSettled;
-        try {
-            await updateTransaction(transaction.id, { isSettled: nextSettled });
-            haptic('success');
-            toast.success(
-                nextSettled
-                    ? transaction.type === 'income'
-                        ? `+${formatCurrency(transaction.amount)} 入金消込完了！`
-                        : `${formatCurrency(transaction.amount)} 支払消込完了`
-                    : '未決済に戻しました',
-                {
-                    description: nextSettled
-                        ? 'キャッシュフローが最新化されました'
-                        : undefined,
-                    action: {
-                        label: '取り消す',
-                        onClick: () => {
-                            updateTransaction(transaction.id, { isSettled: !nextSettled }).catch(() => {});
-                        },
+
+        // 楽観的UI：待ち時間0msで即座に画面更新・触覚フィードバック
+        setOptimisticSettledMap((prev) => ({ ...prev, [transaction.id]: nextSettled }));
+        haptic('success');
+        toast.success(
+            nextSettled
+                ? transaction.type === 'income'
+                    ? `+${formatCurrency(transaction.amount)} 入金消込完了！`
+                    : `${formatCurrency(transaction.amount)} 支払消込完了`
+                : '未決済に戻しました',
+            {
+                id: 'settle-toast',
+                duration: 2000,
+                action: {
+                    label: '取り消す',
+                    onClick: () => {
+                        setOptimisticSettledMap((prev) => ({ ...prev, [transaction.id]: !nextSettled }));
+                        updateTransaction(transaction.id, { isSettled: !nextSettled }).catch(() => {});
                     },
-                }
-            );
-        } catch (error) {
-            console.error('消込更新エラー:', error);
-            haptic('error');
-            toast.error('消込状態の更新に失敗しました');
-        }
+                },
+            }
+        );
+
+        updateTransaction(transaction.id, { isSettled: nextSettled })
+            .then(() => {
+                setOptimisticSettledMap((prev) => {
+                    const next = { ...prev };
+                    delete next[transaction.id];
+                    return next;
+                });
+            })
+            .catch((error) => {
+                console.error('消込更新エラー:', error);
+                setOptimisticSettledMap((prev) => {
+                    const next = { ...prev };
+                    delete next[transaction.id];
+                    return next;
+                });
+                haptic('error');
+                toast.error('消込状態の更新に失敗しました');
+            });
     };
 
-    const handleBatchSettle = async (targetTxs: Transaction[], nextSettled: boolean) => {
+    const handleBatchSettle = (targetTxs: Transaction[], nextSettled: boolean) => {
         const ids = targetTxs.filter((t) => !t.id.startsWith('project-virtual-')).map((t) => t.id);
         if (ids.length === 0) return;
 
-        try {
-            await batchUpdateSettled(ids, nextSettled);
-            haptic('success');
-            toast.success(
-                nextSettled
-                    ? `${ids.length}件を消込済みにしました`
-                    : `${ids.length}件を未決済に戻しました`,
-                {
-                    action: {
-                        label: '取り消す',
-                        onClick: () => {
-                            batchUpdateSettled(ids, !nextSettled).catch(() => {});
-                        },
+        // 楽観的UI：待ち時間0msで即座に一括反映
+        setOptimisticSettledMap((prev) => {
+            const next = { ...prev };
+            for (const id of ids) next[id] = nextSettled;
+            return next;
+        });
+        haptic('success');
+        toast.success(
+            nextSettled
+                ? `${ids.length}件を消込済みにしました`
+                : `${ids.length}件を未決済に戻しました`,
+            {
+                id: 'settle-toast',
+                duration: 2000,
+                action: {
+                    label: '取り消す',
+                    onClick: () => {
+                        setOptimisticSettledMap((prev) => {
+                            const next = { ...prev };
+                            for (const id of ids) next[id] = !nextSettled;
+                            return next;
+                        });
+                        batchUpdateSettled(ids, !nextSettled).catch(() => {});
                     },
-                }
-            );
-        } catch (error) {
-            console.error('一括消込エラー:', error);
-            haptic('error');
-            toast.error('消込状態の更新に失敗しました');
-        }
+                },
+            }
+        );
+
+        batchUpdateSettled(ids, nextSettled)
+            .then(() => {
+                setOptimisticSettledMap((prev) => {
+                    const next = { ...prev };
+                    for (const id of ids) delete next[id];
+                    return next;
+                });
+            })
+            .catch((error) => {
+                console.error('一括消込エラー:', error);
+                setOptimisticSettledMap((prev) => {
+                    const next = { ...prev };
+                    for (const id of ids) delete next[id];
+                    return next;
+                });
+                haptic('error');
+                toast.error('消込状態の更新に失敗しました');
+            });
     };
 
     const handleCancelTransaction = () => {
@@ -377,7 +424,7 @@ export default function Dashboard() {
     const handleEditClient = (client: Client) => {
         setEditingClient(client);
         setIsClientSheetOpen(false);
-        setTimeout(() => setIsClientFormOpen(true), 200);
+        setTimeout(() => setIsClientFormOpen(true), 40);
     };
 
     const handleDeleteClient = async (client: Client) => {
@@ -842,7 +889,7 @@ export default function Dashboard() {
                     setIsProjectWizardOpen(false);
                     setReturnToProjectWizard(true); // 戻ってくることを記録
                     // 少し待ってから開く（ドロワー被り防止）
-                    setTimeout(() => setIsClientFormOpen(true), 300);
+                    setTimeout(() => setIsClientFormOpen(true), 40);
                 }}
             />
 
@@ -858,7 +905,7 @@ export default function Dashboard() {
                         if (returnToProjectId) {
                             const targetId = returnToProjectId;
                             setReturnToProjectId(null);
-                            setTimeout(() => setDetailProjectId(targetId), 150);
+                            setTimeout(() => setDetailProjectId(targetId), 40);
                         }
                     }
                 }}
@@ -893,7 +940,7 @@ export default function Dashboard() {
                 onCreateNew={() => {
                     setEditingClient(null);
                     setIsClientSheetOpen(false);
-                    setTimeout(() => setIsClientFormOpen(true), 200);
+                    setTimeout(() => setIsClientFormOpen(true), 40);
                 }}
                 onEdit={handleEditClient}
                 onDelete={handleDeleteClient}

@@ -70,19 +70,6 @@ function KeypadOverlay({ initialValue, onConfirm, onCancel, closeKeypad }: Keypa
     const viewport = useVisualViewport();
     const { trigger: haptic } = useHaptic();
 
-    // 背景スクロール防止
-    useEffect(() => {
-        const body = document.body;
-        const originalOverflow = body.style.overflow;
-        // 既にhiddenの場合は二重にセットしない（vaul等の干渉を避ける）
-        if (originalOverflow !== 'hidden') {
-            body.style.overflow = 'hidden';
-            return () => {
-                body.style.overflow = originalOverflow;
-            };
-        }
-    }, []);
-
     const MAX_DIGITS = 10;
 
     const handleNumberInput = useCallback((num: string) => {
@@ -255,7 +242,7 @@ function KeypadOverlay({ initialValue, onConfirm, onCancel, closeKeypad }: Keypa
                     initial={{ y: '100%' }}
                     animate={{ y: 0 }}
                     exit={{ y: '100%' }}
-                    transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                    transition={{ type: 'spring', damping: 36, stiffness: 500 }}
                     className="w-full md:max-w-sm bg-surface-dark rounded-t-3xl md:rounded-2xl pb-safe md:pb-6 pointer-events-auto shadow-2xl overflow-hidden"
                     onClick={(e) => e.stopPropagation()}
                 >

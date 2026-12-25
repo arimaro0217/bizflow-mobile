@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GANTACT Mobile AI Bridge API",
-    "description": "GANTACTの資金繰りサマリー取得および音声・チャットからの取引（売上・外注費・経費）登録API",
-    "version": "1.0.0"
+    "description": "GANTACTの資金繰りサマリー取得、取引（売上・外注費・経費）および案件の検索・登録・金額訂正API",
+    "version": "1.1.0"
   },
   "servers": [
     {
@@ -43,6 +43,58 @@
       }
     },
     "/api/transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "取引（売上・経費など）を検索・一覧取得する",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "メモ・取引先名・案件名に対するフリーワード検索",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "clientName",
+            "in": "query",
+            "description": "取引先名（部分一致）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "projectTitle",
+            "in": "query",
+            "description": "案件名（部分一致）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "発生日の開始日（YYYY-MM-DD）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "発生日の終了日（YYYY-MM-DD）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "取得件数（デフォルト30、最大100）",
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "検索結果の取引一覧",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "createTransaction",
         "summary": "収入または支出の取引を新規登録する（取引先名・案件名での自動紐付けに対応）",
@@ -100,6 +152,160 @@
                 "schema": {
                   "type": "object"
                 }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateTransaction",
+        "summary": "既存の取引の金額・日付・メモ・決済状態などを訂正・更新する",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "更新対象の取引ID（listTransactions等で取得）"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["income", "expense"],
+                    "description": "income（収入）または expense（支出）"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "description": "訂正後の金額（半角数字の文字列、例: '30000'）"
+                  },
+                  "transactionDate": {
+                    "type": "string",
+                    "description": "発生日（YYYY-MM-DD形式）"
+                  },
+                  "settlementDate": {
+                    "type": "string",
+                    "description": "入出金予定日（YYYY-MM-DD形式）"
+                  },
+                  "clientName": {
+                    "type": "string",
+                    "description": "取引先名（部分一致で紐付け更新）"
+                  },
+                  "projectTitle": {
+                    "type": "string",
+                    "description": "案件名（部分一致で紐付け更新）"
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "メモ"
+                  },
+                  "isSettled": {
+                    "type": "boolean",
+                    "description": "決済済みかどうか"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "案件を検索・一覧取得する",
+        "parameters": [
+          {
+            "name": "title",
+            "in": "query",
+            "description": "案件名（部分一致）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "clientName",
+            "in": "query",
+            "description": "取引先名（部分一致）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "ステータス（draft / confirmed / completed）",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "取得件数（デフォルト30、最大100）",
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "案件一覧",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateProject",
+        "summary": "既存案件の見積金額・ステータス・メモ・案件名を更新する",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "更新対象の案件ID（listProjects等で取得）"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "案件名"
+                  },
+                  "estimatedAmount": {
+                    "type": "string",
+                    "description": "見積金額（半角数字の文字列）"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["draft", "confirmed", "completed"],
+                    "description": "ステータス"
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "メモ"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
               }
             }
           }

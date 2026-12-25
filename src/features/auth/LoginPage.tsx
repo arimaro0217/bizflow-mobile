@@ -116,7 +116,7 @@ export function LoginPage() {
                     </button>
 
                     <p className="text-center text-gray-500 text-[10px] mt-4 opacity-30">
-                        v1.6.0 - Report, DailyPulse & AI Bridge API
+                        v1.6.1 - Instant UI & Scroll Lock Fix
                     </p>
                 </div>
             </motion.div>

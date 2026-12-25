@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, AlertCircle, Plus, X, Check, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectWizard, STEP_TITLES, type ProjectWizardFormData } from '../hooks/useProjectWizard';
@@ -241,17 +241,15 @@ export function ProjectCreateWizard({
                 className="h-[96dvh]"
             >
                 <div className="relative overflow-hidden min-h-[400px]">
-                    <AnimatePresence mode="wait" custom={slideDirection}>
-                        <motion.div
-                            key={currentStep}
-                            custom={slideDirection}
-                            variants={slideVariants}
-                            initial="enter"
-                            animate="center"
-                            exit="exit"
-                            transition={{ duration: 0.2, ease: 'easeOut' }}
-                            className="space-y-6"
-                        >
+                    <motion.div
+                        key={currentStep}
+                        custom={slideDirection}
+                        variants={slideVariants}
+                        initial="enter"
+                        animate="center"
+                        transition={{ duration: 0.08, ease: 'easeOut' }}
+                        className="space-y-6"
+                    >
                             {/* Step 1: Who & What */}
                             {currentStep === 1 && (
                                 <>
@@ -418,8 +416,7 @@ export function ProjectCreateWizard({
                                     />
                                 </>
                             )}
-                        </motion.div>
-                    </AnimatePresence>
+                    </motion.div>
                 </div>
             </FormDrawer>
 

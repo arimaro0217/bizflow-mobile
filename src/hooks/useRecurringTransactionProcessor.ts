@@ -83,23 +83,23 @@ export function useRecurringTransactionProcessor(
 
             // 1. マスタを作成
             const masterRef = doc(collection(db, 'users', uid, 'recurring_masters'));
-            const masterDoc = {
+            const masterDoc = stripUndefined({
                 uid,
                 title: masterData.title,
                 baseAmount: masterData.baseAmount,
                 type: masterData.type,
-                ...(masterData.clientId && { clientId: masterData.clientId }),
-                ...(masterData.categoryId && { categoryId: masterData.categoryId }),
-                ...(masterData.memo && { memo: masterData.memo }),
+                clientId: masterData.clientId || undefined,
+                categoryId: masterData.categoryId || undefined,
+                memo: masterData.memo || undefined,
                 frequency: masterData.frequency,
                 dayOfPeriod: masterData.dayOfPeriod,
-                ...(masterData.monthOfYear && { monthOfYear: masterData.monthOfYear }),
+                monthOfYear: masterData.monthOfYear || undefined,
                 startDate: masterData.startDate,
-                ...(masterData.endDate && { endDate: masterData.endDate }),
+                endDate: masterData.endDate || undefined,
                 isActive: masterData.isActive ?? true,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
-            };
+            });
             ops.push({ type: 'set', ref: masterRef, data: masterDoc });
 
             // 2. トランザクションを生成

@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle } from 'lucide-react';
 import { Button } from '../../components/ui';
@@ -21,17 +20,6 @@ export function UpdateModeDialog({
     onSelect,
     isSettled = false,
 }: UpdateModeDialogProps) {
-    // モーダル表示時にbodyのスクロールをロック
-    useEffect(() => {
-        if (open) {
-            const originalStyle = window.getComputedStyle(document.body).overflow;
-            document.body.style.overflow = 'hidden';
-            return () => {
-                document.body.style.overflow = originalStyle;
-            };
-        }
-    }, [open]);
-
     if (!open) return null;
 
     const content = (

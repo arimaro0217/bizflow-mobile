@@ -46,7 +46,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         return;
     }
 
-    const auth = authenticateRequest(req);
+    const auth = await authenticateRequest(req);
     if ('error' in auth) {
         res.status(auth.status).json({ error: auth.error });
         return;

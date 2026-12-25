@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -24,30 +24,26 @@ interface DatePickerProps {
 }
 
 export function DatePicker({ open, onOpenChange, value, onConfirm }: DatePickerProps) {
-    if (!open) return null;
+    const safeDate = value instanceof Date && !isNaN(value.getTime()) ? value : new Date();
 
-    return (
-        <DatePickerContent
-            key={value.getTime()}
-            onOpenChange={onOpenChange}
-            value={value}
-            onConfirm={onConfirm}
-        />
+    return createPortal(
+        <AnimatePresence>
+            {open && (
+                <DatePickerContent
+                    key={safeDate.getTime()}
+                    onOpenChange={onOpenChange}
+                    value={safeDate}
+                    onConfirm={onConfirm}
+                />
+            )}
+        </AnimatePresence>,
+        document.body
     );
 }
 
 function DatePickerContent({ onOpenChange, value, onConfirm }: Omit<DatePickerProps, 'open'>) {
     const [currentMonth, setCurrentMonth] = useState(value);
     const [selectedDate, setSelectedDate] = useState(value);
-
-    // モーダル表示時にbodyのスクロールをロック
-    useEffect(() => {
-        const originalStyle = window.getComputedStyle(document.body).overflow;
-        document.body.style.overflow = 'hidden';
-        return () => {
-            document.body.style.overflow = originalStyle;
-        };
-    }, []);
 
     const weekDays = ['月', '火', '水', '木', '金', '土', '日'];
 
@@ -86,8 +82,7 @@ function DatePickerContent({ onOpenChange, value, onConfirm }: Omit<DatePickerPr
     };
 
     const content = (
-        <AnimatePresence>
-            <>
+        <>
                     {/* オーバーレイ */}
                     <motion.div
                         initial={{ opacity: 0 }}
@@ -108,7 +103,7 @@ function DatePickerContent({ onOpenChange, value, onConfirm }: Omit<DatePickerPr
                             initial={{ y: '100%' }}
                             animate={{ y: 0 }}
                             exit={{ y: '100%' }}
-                            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                            transition={{ type: 'spring', damping: 36, stiffness: 500 }}
                             className="w-full md:max-w-sm bg-surface-dark rounded-t-3xl md:rounded-2xl pb-safe md:pb-0 pointer-events-auto shadow-2xl overflow-hidden"
                             onClick={(e) => e.stopPropagation()}
                             onPointerDown={(e) => e.stopPropagation()}
@@ -236,11 +231,10 @@ function DatePickerContent({ onOpenChange, value, onConfirm }: Omit<DatePickerPr
                             </div>
                         </motion.div>
                     </div>
-                </>
-        </AnimatePresence>
+        </>
     );
 
-    return createPortal(content, document.body);
+    return content;
 }
 
 export default DatePicker;

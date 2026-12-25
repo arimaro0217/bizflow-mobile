@@ -12,7 +12,7 @@ import React, { useState } from 'react';
 import { format, addMonths, subMonths, addWeeks, subWeeks, differenceInCalendarDays, addDays } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useDrag } from '@use-gesture/react';
 import {
     DndContext,
@@ -397,15 +397,13 @@ export function SmartCalendar({
                     {...bind()}
                     className="grid grid-cols-7 bg-surface-dark touch-pan-y overflow-hidden"
                 >
-                    <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                            key={currentDate.toISOString()}
-                            initial={{ x: direction * 50, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: direction * -50, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="col-span-7 grid grid-cols-7 w-full h-full"
-                        >
+                    <motion.div
+                        key={currentDate.toISOString()}
+                        initial={{ x: direction * 20, opacity: 0.7 }}
+                        animate={{ x: 0, opacity: 1 }}
+                        transition={{ duration: 0.08 }}
+                        className="col-span-7 grid grid-cols-7 w-full h-full"
+                    >
                             {days.map((day) => {
                                 const events = eventsByDate[day.dateKey] || [];
                                 const txSummary = transactionsByDate[day.dateKey];
@@ -426,8 +424,7 @@ export function SmartCalendar({
                                     />
                                 );
                             })}
-                        </motion.div>
-                    </AnimatePresence>
+                    </motion.div>
                 </div>
             </div>
 

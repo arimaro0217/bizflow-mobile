@@ -152,7 +152,7 @@ export function useProjectWizard(
         mode: 'onChange',
     });
 
-    const { watch, trigger, reset } = form;
+    const { getValues, trigger, reset } = form;
 
     // -------------------------------------------------------------------------
     // Haptic Feedback
@@ -177,7 +177,7 @@ export function useProjectWizard(
     // -------------------------------------------------------------------------
     const isStepValid = useCallback(
         (step: WizardStep): boolean => {
-            const values = watch();
+            const values = getValues();
 
             switch (step) {
                 case 1:
@@ -191,7 +191,7 @@ export function useProjectWizard(
                     return false;
             }
         },
-        [watch]
+        [getValues]
     );
 
     // -------------------------------------------------------------------------

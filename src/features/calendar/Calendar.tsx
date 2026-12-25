@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useDrag } from '@use-gesture/react';
 import {
     format,
@@ -225,20 +225,18 @@ export function Calendar({
                 ))}
             </div>
 
-            {/* カレンダー本体 */}
+            {/* カレンダー本体（待ち時間なしの即時切替） */}
             <div {...bind()} className="touch-pan-y">
-                <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                        key={currentDate.toISOString()}
-                        initial={{ x: direction * 50, opacity: 0 }}
-                        animate={{ x: 0, opacity: 1 }}
-                        exit={{ x: direction * -50, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className={cn(
-                            'grid grid-cols-7',
-                            calendarView === 'month' ? 'gap-1 md:gap-px md:bg-white/5' : 'gap-0'
-                        )}
-                    >
+                <motion.div
+                    key={currentDate.toISOString()}
+                    initial={{ x: direction * 20, opacity: 0.7 }}
+                    animate={{ x: 0, opacity: 1 }}
+                    transition={{ duration: 0.08 }}
+                    className={cn(
+                        'grid grid-cols-7',
+                        calendarView === 'month' ? 'gap-1 md:gap-px md:bg-white/5' : 'gap-0'
+                    )}
+                >
                         {days.map((day) => {
                             const isSelected = isSameDay(day, selectedDate);
                             const isToday = isSameDay(day, new Date());
@@ -332,8 +330,7 @@ export function Calendar({
                                 </motion.button>
                             );
                         })}
-                    </motion.div>
-                </AnimatePresence>
+                </motion.div>
             </div>
 
             {/* 日付詳細シート */}
