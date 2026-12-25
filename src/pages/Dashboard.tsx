@@ -188,7 +188,10 @@ export default function Dashboard() {
         }
     };
 
-    const handleEditTransaction = (transaction: Transaction) => {
+    const handleEditTransaction = (
+        transaction: Transaction,
+        options?: { direct?: boolean }
+    ) => {
         // 案件仮想トランザクションかチェック
         if (transaction.id.startsWith('project-virtual-')) {
             const project = projects.find(p => p.id === transaction.projectId);
@@ -198,7 +201,19 @@ export default function Dashboard() {
             return;
         }
 
-        // ポップアップを開いた状態から編集に入ったか記録
+        // 発生ベース表示で案件に紐づく取引を開いた場合は、案件詳細シートを優先して開く
+        if (!options?.direct && viewMode === 'accrual' && transaction.projectId) {
+            const linkedProject = projects.find((p) => p.id === transaction.projectId);
+            if (linkedProject) {
+                if (isDetailSheetOpen) {
+                    setIsDetailSheetOpen(false);
+                }
+                setDetailProjectId(linkedProject.id);
+                return;
+            }
+        }
+
+        // ポップアップから編集に入ったか記録
         if (isDetailSheetOpen) {
             setIsEditingFromDetail(true);
             setIsDetailSheetOpen(false);
@@ -1026,8 +1041,11 @@ export default function Dashboard() {
                     }
                 }}
                 onTransactionClick={(tx) => {
+                    if (tx.projectId) {
+                        setReturnToProjectId(tx.projectId);
+                    }
                     setDetailProjectId(null);
-                    handleEditTransaction(tx);
+                    handleEditTransaction(tx, { direct: true });
                 }}
             />
 
