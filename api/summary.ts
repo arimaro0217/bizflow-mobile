@@ -2,7 +2,7 @@
 // GET /api/summary - 外部AI（ChatGPT Actions等）向け 資金繰り・案件サマリー取得
 // =============================================================================
 
-import Decimal from 'decimal.js';
+import { Decimal } from 'decimal.js';
 import { format, isSameMonth, startOfMonth } from 'date-fns';
 import {
     authenticateRequest,
@@ -47,7 +47,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     }
 
     const auth = authenticateRequest(req);
-    if (!auth.ok) {
+    if ('error' in auth) {
         res.status(auth.status).json({ error: auth.error });
         return;
     }

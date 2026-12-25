@@ -70,7 +70,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     }
 
     const auth = authenticateRequest(req);
-    if (!auth.ok) {
+    if ('error' in auth) {
         res.status(auth.status).json({ error: auth.error });
         return;
     }

@@ -33,10 +33,14 @@ function safeEqual(a: string, b: string): boolean {
     return timingSafeEqual(bufA, bufB);
 }
 
+export type AuthResult =
+    | { ok: true; uid: string }
+    | { ok: false; status: number; error: string };
+
 /**
  * Bearer トークンを検証し、対象ユーザー UID を返す
  */
-export function authenticateRequest(req: ApiRequest): { ok: true; uid: string } | { ok: false; status: number; error: string } {
+export function authenticateRequest(req: ApiRequest): AuthResult {
     const expectedToken = process.env.GANTACT_API_TOKEN;
     const targetUid = process.env.GANTACT_USER_UID;
 
