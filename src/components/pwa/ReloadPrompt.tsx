@@ -1,5 +1,5 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 /**
@@ -10,8 +10,6 @@ import { RefreshCw } from 'lucide-react';
  * - 定期的な更新チェック (15分ごと)
  */
 export function ReloadPrompt() {
-    const [showPrompt, setShowPrompt] = useState(false);
-
     const {
         offlineReady: [offlineReady, setOfflineReady],
         needRefresh: [needRefresh, setNeedRefresh],
@@ -35,14 +33,6 @@ export function ReloadPrompt() {
             console.error('[PWA] Service Worker registration error:', error);
         },
     });
-
-    // 更新が必要な場合にプロンプトを表示
-    useEffect(() => {
-        if (needRefresh) {
-            console.log('[PWA] New content available, showing prompt');
-            setShowPrompt(true);
-        }
-    }, [needRefresh]);
 
     // iPhone対策: アプリに戻ってきた時に更新チェック
     useEffect(() => {
@@ -76,11 +66,10 @@ export function ReloadPrompt() {
     const handleClose = () => {
         setOfflineReady(false);
         setNeedRefresh(false);
-        setShowPrompt(false);
     };
 
     // 更新プロンプト
-    if (showPrompt || needRefresh) {
+    if (needRefresh) {
         return (
             <div className="reload-prompt">
                 <div className="reload-prompt__content">

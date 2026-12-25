@@ -154,20 +154,14 @@ export function useRecurringMasters(uid: string | undefined): UseRecurringMaster
                 throw new Error('ログインが必要です');
             }
 
-            const docRef = await addDoc(collectionRef, {
+            const cleanData = stripUndefined({
                 uid,
-                title: data.title,
-                baseAmount: data.baseAmount,
-                type: data.type,
-                ...(data.clientId && { clientId: data.clientId }),
-                ...(data.categoryId && { categoryId: data.categoryId }),
-                ...(data.memo && { memo: data.memo }),
-                frequency: data.frequency,
-                dayOfPeriod: data.dayOfPeriod,
-                ...(data.monthOfYear && { monthOfYear: data.monthOfYear }),
-                startDate: data.startDate,
-                ...(data.endDate && { endDate: data.endDate }),
+                ...data,
+                endDate: data.endDate ?? null,
                 isActive: data.isActive ?? true,
+            });
+            const docRef = await addDoc(collectionRef, {
+                ...cleanData,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
             });

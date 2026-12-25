@@ -48,7 +48,7 @@ export function useProjectInteraction(
         if ('vibrate' in navigator) {
             try {
                 navigator.vibrate(pattern);
-            } catch (e) {
+            } catch {
                 // ハプティクス非対応の場合は無視
             }
         }
@@ -218,8 +218,8 @@ export function useProjectInteraction(
                         where('isEstimate', '==', true)
                     );
                     const snapshot = await getDocs(q);
-                    snapshot.forEach((doc: any) => {
-                        batch.update(doc.ref, {
+                    snapshot.forEach((docSnap) => {
+                        batch.update(docSnap.ref, {
                             isEstimate: false,
                             updatedAt: serverTimestamp()
                         });
@@ -234,8 +234,8 @@ export function useProjectInteraction(
                         where('isSettled', '==', false)
                     );
                     const snapshot = await getDocs(q);
-                    snapshot.forEach((doc: any) => {
-                        batch.update(doc.ref, {
+                    snapshot.forEach((docSnap) => {
+                        batch.update(docSnap.ref, {
                             isEstimate: true,
                             updatedAt: serverTimestamp()
                         });

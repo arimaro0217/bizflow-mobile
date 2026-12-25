@@ -4,8 +4,22 @@ import { Search, Plus, Building2, Pencil, Trash2, GripVertical, X, Check } from 
 import { motion, Reorder, useDragControls } from 'framer-motion';
 import { cn } from '../../lib/utils';
 import { formatPaymentCycle } from '../../lib/settlement';
-import type { Client } from '../../types';
+import type { Client, ClientType } from '../../types';
 import { Button } from '../../components/ui';
+
+type ClientFilter = 'all' | 'customer' | 'vendor';
+
+const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
+    customer: '得意先',
+    vendor: '支払先',
+    both: '共通',
+};
+
+const CLIENT_TYPE_BADGE_STYLES: Record<ClientType, string> = {
+    customer: 'bg-income/15 text-income',
+    vendor: 'bg-expense/15 text-expense',
+    both: 'bg-primary-500/15 text-primary-400',
+};
 
 interface ClientSheetProps {
     open: boolean;
@@ -16,6 +30,7 @@ interface ClientSheetProps {
     onEdit?: (client: Client) => void;
     onDelete?: (client: Client) => void;
     onReorder?: (orderedIds: string[]) => void;
+    defaultFilter?: ClientFilter;
 }
 
 export function ClientSheet({
@@ -27,8 +42,10 @@ export function ClientSheet({
     onEdit,
     onDelete,
     onReorder,
+    defaultFilter = 'all',
 }: ClientSheetProps) {
     const [searchQuery, setSearchQuery] = useState('');
+    const [filterType, setFilterType] = useState<ClientFilter>(defaultFilter);
     const [isEditMode, setIsEditMode] = useState(false);
     const [orderedClients, setOrderedClients] = useState<Client[]>([]);
 
@@ -37,13 +54,27 @@ export function ClientSheet({
         setOrderedClients(clients);
     }, [clients]);
 
+    // シートを開くたびに初期フィルタを同期
+    useEffect(() => {
+        if (open) {
+            setFilterType(defaultFilter);
+            setSearchQuery('');
+        }
+    }, [open, defaultFilter]);
+
     const filteredClients = useMemo(() => {
-        if (!searchQuery) return orderedClients;
+        let list = orderedClients;
+        if (filterType === 'customer') {
+            list = list.filter(c => !c.clientType || c.clientType === 'customer' || c.clientType === 'both');
+        } else if (filterType === 'vendor') {
+            list = list.filter(c => c.clientType === 'vendor' || c.clientType === 'both');
+        }
+        if (!searchQuery) return list;
         const query = searchQuery.toLowerCase();
-        return orderedClients.filter(client =>
+        return list.filter(client =>
             client.name.toLowerCase().includes(query)
         );
-    }, [orderedClients, searchQuery]);
+    }, [orderedClients, searchQuery, filterType]);
 
     const handleReorder = (newOrder: Client[]) => {
         setOrderedClients(newOrder);
@@ -96,17 +127,40 @@ export function ClientSheet({
                                 </div>
                             </div>
 
-                            {/* 検索バー（編集モードでない場合のみ） */}
+                            {/* 検索バー＆区分フィルタ（編集モードでない場合のみ） */}
                             {!isEditMode && (
-                                <div className="relative">
-                                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                                    <input
-                                        type="text"
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        placeholder="取引先を検索..."
-                                        className="w-full pl-12 pr-4 py-3 bg-surface rounded-xl text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-primary-500"
-                                    />
+                                <div className="space-y-3">
+                                    <div className="relative">
+                                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                                        <input
+                                            type="text"
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            placeholder="取引先・支払先を検索..."
+                                            className="w-full pl-12 pr-4 py-3 bg-surface rounded-xl text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-primary-500"
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1.5 bg-surface p-1 rounded-xl">
+                                        {([
+                                            { id: 'all', label: 'すべて' },
+                                            { id: 'customer', label: '得意先（売上）' },
+                                            { id: 'vendor', label: '支払先（経費）' },
+                                        ] as const).map((tab) => (
+                                            <button
+                                                key={tab.id}
+                                                type="button"
+                                                onClick={() => setFilterType(tab.id)}
+                                                className={cn(
+                                                    'py-1.5 px-2 rounded-lg text-xs font-medium transition-colors',
+                                                    filterType === tab.id
+                                                        ? 'bg-primary-600 text-white'
+                                                        : 'text-gray-400 hover:text-white'
+                                                )}
+                                            >
+                                                {tab.label}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
 
@@ -175,14 +229,23 @@ export function ClientSheet({
                                                 <Building2 className="w-5 h-5 text-gray-400" />
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <p className="text-white font-medium truncate">
-                                                    {client.name}
-                                                </p>
+                                                <div className="flex items-center gap-2">
+                                                    <p className="text-white font-medium truncate">
+                                                        {client.name}
+                                                    </p>
+                                                    <span className={cn(
+                                                        'text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0',
+                                                        CLIENT_TYPE_BADGE_STYLES[client.clientType || 'customer']
+                                                    )}>
+                                                        {CLIENT_TYPE_LABELS[client.clientType || 'customer']}
+                                                    </span>
+                                                </div>
                                                 <p className="text-gray-500 text-sm truncate">
                                                     {formatPaymentCycle(
                                                         client.closingDay,
                                                         client.paymentMonthOffset,
-                                                        client.paymentDay
+                                                        client.paymentDay,
+                                                        client.isImmediateSettlement
                                                     )}
                                                 </p>
                                             </div>
@@ -252,7 +315,7 @@ function ClientEditItem({ client, onEdit, onDelete }: ClientEditItemProps) {
             <div className="flex-1 min-w-0">
                 <p className="text-white font-medium truncate">{client.name}</p>
                 <p className="text-gray-500 text-sm truncate">
-                    {formatPaymentCycle(client.closingDay, client.paymentMonthOffset, client.paymentDay)}
+                    {formatPaymentCycle(client.closingDay, client.paymentMonthOffset, client.paymentDay, client.isImmediateSettlement)}
                 </p>
             </div>
 
@@ -281,10 +344,19 @@ interface ClientFormProps {
     onOpenChange: (open: boolean) => void;
     onSubmit: (data: Omit<Client, 'id' | 'uid' | 'createdAt'>) => Promise<void>;
     initialClient?: Client | null;
+    defaultClientType?: ClientType;
 }
 
-export function ClientFormSheet({ open, onOpenChange, onSubmit, initialClient = null }: ClientFormProps) {
+export function ClientFormSheet({
+    open,
+    onOpenChange,
+    onSubmit,
+    initialClient = null,
+    defaultClientType = 'customer',
+}: ClientFormProps) {
     const [name, setName] = useState('');
+    const [clientType, setClientType] = useState<ClientType>(defaultClientType);
+    const [isImmediateSettlement, setIsImmediateSettlement] = useState(false);
     const [closingDay, setClosingDay] = useState<number>(99);
     const [paymentMonthOffset, setPaymentMonthOffset] = useState<number>(1);
     const [paymentDay, setPaymentDay] = useState<number>(99);
@@ -298,17 +370,21 @@ export function ClientFormSheet({ open, onOpenChange, onSubmit, initialClient = 
         if (open) {
             if (initialClient) {
                 setName(initialClient.name);
+                setClientType(initialClient.clientType || 'customer');
+                setIsImmediateSettlement(Boolean(initialClient.isImmediateSettlement));
                 setClosingDay(initialClient.closingDay);
                 setPaymentMonthOffset(initialClient.paymentMonthOffset);
                 setPaymentDay(initialClient.paymentDay);
             } else {
                 setName('');
+                setClientType(defaultClientType);
+                setIsImmediateSettlement(defaultClientType === 'vendor');
                 setClosingDay(99);
                 setPaymentMonthOffset(1);
                 setPaymentDay(99);
             }
         }
-    }, [open, initialClient]);
+    }, [open, initialClient, defaultClientType]);
 
     const handleSubmit = async () => {
         if (!name.trim() || isSubmitting) return;
@@ -317,6 +393,8 @@ export function ClientFormSheet({ open, onOpenChange, onSubmit, initialClient = 
         try {
             await onSubmit({
                 name: name.trim(),
+                clientType,
+                isImmediateSettlement,
                 closingDay,
                 paymentMonthOffset,
                 paymentDay,
@@ -325,6 +403,8 @@ export function ClientFormSheet({ open, onOpenChange, onSubmit, initialClient = 
             // 成功時のリセットは親コンポーネントがフォームを再度開くときに行われるため
             // ここでは明示的にリセットしなくても良いが、念のため
             setName('');
+            setClientType(defaultClientType);
+            setIsImmediateSettlement(false);
             setClosingDay(99);
             setPaymentMonthOffset(1);
             setPaymentDay(99);
@@ -385,94 +465,161 @@ export function ClientFormSheet({ open, onOpenChange, onSubmit, initialClient = 
 
                         {/* フォーム */}
                         <div className="flex-1 overflow-y-auto px-6 pb-safe space-y-6 overscroll-y-contain touch-pan-y">
+                            {/* 区分 */}
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-2">
+                                    区分
+                                </label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {([
+                                        { value: 'customer', label: '得意先（売上）' },
+                                        { value: 'vendor', label: '支払先（経費）' },
+                                        { value: 'both', label: '両方・口座等' },
+                                    ] as const).map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            onClick={() => setClientType(option.value)}
+                                            className={cn(
+                                                'py-2.5 px-2 rounded-xl text-xs font-medium transition-colors',
+                                                clientType === option.value
+                                                    ? 'bg-primary-600 text-white'
+                                                    : 'bg-surface-light text-gray-300'
+                                            )}
+                                        >
+                                            {option.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
                             {/* 名前 */}
                             <div>
                                 <label className="block text-sm font-medium text-gray-400 mb-2">
-                                    取引先名
+                                    {clientType === 'vendor' ? '支払先名' : '取引先名'}
                                 </label>
                                 <input
                                     type="text"
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    placeholder="株式会社〇〇"
+                                    placeholder={clientType === 'vendor' ? '外注先・カード会社など' : '株式会社〇〇'}
                                     className="w-full px-4 py-3 bg-surface rounded-xl text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-primary-500"
                                 />
                             </div>
 
-                            {/* 締日 */}
+                            {/* 決済サイクルモード */}
                             <div>
                                 <label className="block text-sm font-medium text-gray-400 mb-2">
-                                    締日
+                                    決済タイミング
                                 </label>
-                                <div className="grid grid-cols-4 gap-2">
-                                    {dayOptions.map(option => (
-                                        <button
-                                            key={option.value}
-                                            onClick={() => setClosingDay(option.value)}
-                                            className={cn(
-                                                'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
-                                                closingDay === option.value
-                                                    ? 'bg-primary-600 text-white'
-                                                    : 'bg-surface-light text-gray-300'
-                                            )}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    ))}
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsImmediateSettlement(false)}
+                                        className={cn(
+                                            'py-2.5 px-3 rounded-xl text-sm font-medium transition-colors',
+                                            !isImmediateSettlement
+                                                ? 'bg-primary-600 text-white'
+                                                : 'bg-surface-light text-gray-300'
+                                        )}
+                                    >
+                                        締日・支払日で計算
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsImmediateSettlement(true)}
+                                        className={cn(
+                                            'py-2.5 px-3 rounded-xl text-sm font-medium transition-colors',
+                                            isImmediateSettlement
+                                                ? 'bg-primary-600 text-white'
+                                                : 'bg-surface-light text-gray-300'
+                                        )}
+                                    >
+                                        即日払い（同日）
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* 支払月 */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-400 mb-2">
-                                    支払月
-                                </label>
-                                <div className="grid grid-cols-4 gap-2">
-                                    {monthOptions.map(option => (
-                                        <button
-                                            key={option.value}
-                                            onClick={() => setPaymentMonthOffset(option.value)}
-                                            className={cn(
-                                                'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
-                                                paymentMonthOffset === option.value
-                                                    ? 'bg-primary-600 text-white'
-                                                    : 'bg-surface-light text-gray-300'
-                                            )}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                            {!isImmediateSettlement && (
+                                <>
+                                    {/* 締日 */}
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-400 mb-2">
+                                            締日
+                                        </label>
+                                        <div className="grid grid-cols-4 gap-2">
+                                            {dayOptions.map(option => (
+                                                <button
+                                                    key={option.value}
+                                                    onClick={() => setClosingDay(option.value)}
+                                                    className={cn(
+                                                        'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
+                                                        closingDay === option.value
+                                                            ? 'bg-primary-600 text-white'
+                                                            : 'bg-surface-light text-gray-300'
+                                                    )}
+                                                >
+                                                    {option.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
 
-                            {/* 支払日 */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-400 mb-2">
-                                    支払日
-                                </label>
-                                <div className="grid grid-cols-4 gap-2">
-                                    {dayOptions.map(option => (
-                                        <button
-                                            key={option.value}
-                                            onClick={() => setPaymentDay(option.value)}
-                                            className={cn(
-                                                'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
-                                                paymentDay === option.value
-                                                    ? 'bg-primary-600 text-white'
-                                                    : 'bg-surface-light text-gray-300'
-                                            )}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                                    {/* 支払月 */}
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-400 mb-2">
+                                            支払月
+                                        </label>
+                                        <div className="grid grid-cols-4 gap-2">
+                                            {monthOptions.map(option => (
+                                                <button
+                                                    key={option.value}
+                                                    onClick={() => setPaymentMonthOffset(option.value)}
+                                                    className={cn(
+                                                        'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
+                                                        paymentMonthOffset === option.value
+                                                            ? 'bg-primary-600 text-white'
+                                                            : 'bg-surface-light text-gray-300'
+                                                    )}
+                                                >
+                                                    {option.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* 支払日 */}
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-400 mb-2">
+                                            支払日
+                                        </label>
+                                        <div className="grid grid-cols-4 gap-2">
+                                            {dayOptions.map(option => (
+                                                <button
+                                                    key={option.value}
+                                                    onClick={() => setPaymentDay(option.value)}
+                                                    className={cn(
+                                                        'py-2 px-3 rounded-xl text-sm font-medium transition-colors',
+                                                        paymentDay === option.value
+                                                            ? 'bg-primary-600 text-white'
+                                                            : 'bg-surface-light text-gray-300'
+                                                    )}
+                                                >
+                                                    {option.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
 
                             {/* プレビュー */}
                             <div className="bg-surface rounded-xl p-4">
-                                <p className="text-gray-400 text-sm mb-1">入金サイクル</p>
+                                <p className="text-gray-400 text-sm mb-1">
+                                    {clientType === 'vendor' ? '支払サイクル' : '入金サイクル'}
+                                </p>
                                 <p className="text-white font-medium">
-                                    {formatPaymentCycle(closingDay, paymentMonthOffset, paymentDay)}
+                                    {formatPaymentCycle(closingDay, paymentMonthOffset, paymentDay, isImmediateSettlement)}
                                 </p>
                             </div>
 

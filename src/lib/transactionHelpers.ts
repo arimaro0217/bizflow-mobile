@@ -46,7 +46,7 @@ export function mapTransactionsForCalendar(
             return {
                 date: displayDate,
                 type: t.type,
-                amount: parseInt(t.amount, 10) || 0,
+                amount: parseFloat(t.amount) || 0,
             };
         })
         .filter((item): item is NonNullable<typeof item> => item !== null);

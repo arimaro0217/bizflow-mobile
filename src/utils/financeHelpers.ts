@@ -13,10 +13,12 @@ import {
     query,
     where,
     getDocs,
+    serverTimestamp,
     type WriteBatch,
 } from 'firebase/firestore';
+import { differenceInCalendarDays, startOfDay } from 'date-fns';
 import { db } from '../lib/firebase';
-import { calculateSettlementDate } from '../lib/settlement';
+import { calculateSettlementDateForClient } from '../lib/settlement';
 import type { Project, Transaction, Client } from '../types';
 
 // =============================================================================
@@ -127,12 +129,7 @@ export async function recalculateSettlement(
                 continue;
             }
 
-            const newSettlementDate = calculateSettlementDate(
-                newEndDate,
-                client.closingDay,
-                client.paymentMonthOffset,
-                client.paymentDay
-            );
+            const newSettlementDate = calculateSettlementDateForClient(newEndDate, client);
 
             // -----------------------------------------------------------------
             // 5. バッチ更新キューに追加
@@ -140,7 +137,7 @@ export async function recalculateSettlement(
             batch.update(txRef, {
                 transactionDate: newEndDate,    // 発生日も更新
                 settlementDate: newSettlementDate,
-                updatedAt: new Date(),
+                updatedAt: serverTimestamp(),
             });
 
             result.updatedCount++;
@@ -168,8 +165,7 @@ export async function recalculateSettlement(
  * @returns 日数差（正: 未来へ移動、負: 過去へ移動）
  */
 export function calculateDaysDiff(from: Date, to: Date): number {
-    const msPerDay = 24 * 60 * 60 * 1000;
-    return Math.round((to.getTime() - from.getTime()) / msPerDay);
+    return differenceInCalendarDays(startOfDay(to), startOfDay(from));
 }
 
 /**

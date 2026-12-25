@@ -31,7 +31,8 @@ interface RecurringMasterFormProps {
     onOpenChange: (open: boolean) => void;
     onSubmit: (data: CreateRecurringMasterInput) => Promise<void> | void;
     clients: Client[];
-    onOpenClientSheet: () => void;
+    onOpenClientSheet: (currentType?: 'income' | 'expense') => void;
+    onClearClient?: () => void;
     selectedClient?: Client | null;
     initialMaster?: RecurringMaster | null;
     onDelete?: (master: RecurringMaster) => void;
@@ -43,6 +44,7 @@ export function RecurringMasterForm({
     onSubmit,
     clients,
     onOpenClientSheet,
+    onClearClient,
     selectedClient = null,
     initialMaster = null,
     onDelete,
@@ -232,13 +234,17 @@ export function RecurringMasterForm({
                     </div>
                 </FormField>
 
-                {/* 取引先 */}
+                {/* 取引先 / 支払先 */}
                 <FormSelectButton
-                    label="取引先（任意）"
-                    placeholder="取引先を選択..."
+                    label={watchedValues.type === 'expense' ? '支払先（任意）' : '取引先（任意）'}
+                    placeholder={watchedValues.type === 'expense' ? '支払先を選択...' : '取引先を選択...'}
                     value={watchedValues.clientId}
                     displayValue={selectedClient?.name || clients.find(c => c.id === watchedValues.clientId)?.name}
-                    onClick={onOpenClientSheet}
+                    onClick={() => onOpenClientSheet(watchedValues.type)}
+                    onClear={() => {
+                        setValue('clientId', '', { shouldDirty: true });
+                        onClearClient?.();
+                    }}
                 />
 
                 {/* 終了設定 */}

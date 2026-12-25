@@ -74,7 +74,7 @@ export function FloatingActionMenu({
         if ('vibrate' in navigator) {
             try {
                 navigator.vibrate(10);
-            } catch (e) {
+            } catch {
                 // 非対応の場合は無視
             }
         }

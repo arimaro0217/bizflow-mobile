@@ -26,6 +26,8 @@ interface CalendarTransaction {
     amount?: number;
 }
 
+const getNowTimestamp = () => Date.now();
+
 interface CalendarProps {
     /** カレンダー表示用の軽量データ */
     transactions?: CalendarTransaction[];
@@ -39,6 +41,7 @@ interface CalendarProps {
     onDateClick?: (date: Date) => void;
     onDateDoubleClick?: (date: Date) => void;
     onTransactionDelete?: (transaction: Transaction) => void;
+    onBatchSettle?: (transactions: Transaction[], nextSettled: boolean) => void;
     /** 日付詳細ポップアップの管理用（リフティング） */
     openDetailSheet?: boolean;
     detailDate?: Date | null;
@@ -54,6 +57,7 @@ export function Calendar({
     onDateClick,
     onDateDoubleClick,
     onTransactionDelete,
+    onBatchSettle,
     openDetailSheet = false,
     detailDate = null,
     detailTransactions = [],
@@ -93,7 +97,7 @@ export function Calendar({
 
     // 日付をクリックした時の処理（選択済みの日の場合はポップアップを表示）
     const handleDateClick = (day: Date, isDblClick: boolean = false) => {
-        const now = Date.now();
+        const now = getNowTimestamp();
         const dateKey = day.toISOString();
         const lastTap = lastTapRef.current;
 
@@ -344,6 +348,7 @@ export function Calendar({
                     onDetailOpenChange?.(false);
                     onTransactionDelete?.(tx);
                 }}
+                onBatchSettle={onBatchSettle}
             />
         </div>
     );

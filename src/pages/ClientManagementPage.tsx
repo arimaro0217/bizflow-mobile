@@ -192,14 +192,27 @@ export default function ClientManagementPage({
                                     <Building2 className="w-6 h-6 text-gray-400" />
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <p className="text-white font-medium truncate text-lg">
-                                        {client.name}
-                                    </p>
+                                    <div className="flex items-center gap-2">
+                                        <p className="text-white font-medium truncate text-lg">
+                                            {client.name}
+                                        </p>
+                                        <span className={cn(
+                                            'text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0',
+                                            client.clientType === 'vendor'
+                                                ? 'bg-expense/15 text-expense'
+                                                : client.clientType === 'both'
+                                                    ? 'bg-primary-500/15 text-primary-400'
+                                                    : 'bg-income/15 text-income'
+                                        )}>
+                                            {client.clientType === 'vendor' ? '支払先' : client.clientType === 'both' ? '共通' : '得意先'}
+                                        </span>
+                                    </div>
                                     <p className="text-gray-500 text-sm truncate">
                                         {formatPaymentCycle(
                                             client.closingDay,
                                             client.paymentMonthOffset,
-                                            client.paymentDay
+                                            client.paymentDay,
+                                            client.isImmediateSettlement
                                         )}
                                     </p>
                                 </div>
@@ -268,7 +281,7 @@ function ClientEditItem({ client, onEdit, onDelete }: ClientEditItemProps) {
             <div className="flex-1 min-w-0">
                 <p className="text-white font-medium truncate">{client.name}</p>
                 <p className="text-gray-500 text-sm truncate">
-                    {formatPaymentCycle(client.closingDay, client.paymentMonthOffset, client.paymentDay)}
+                    {formatPaymentCycle(client.closingDay, client.paymentMonthOffset, client.paymentDay, client.isImmediateSettlement)}
                 </p>
             </div>
 

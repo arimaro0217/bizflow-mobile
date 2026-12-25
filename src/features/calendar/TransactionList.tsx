@@ -2,7 +2,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useDrag } from '@use-gesture/react';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2, ArrowDownLeft, ArrowUpRight, Check, Sparkles } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import type { Transaction } from '../../types';
 import { useState } from 'react';
@@ -11,24 +11,31 @@ import { Skeleton } from '../../components/ui';
 interface TransactionListProps {
     transactions: Transaction[];
     loading?: boolean;
+    emptyText?: string;
     onEdit?: (transaction: Transaction) => void;
     onDelete?: (transaction: Transaction) => void;
 }
 
-export function TransactionList({ transactions, loading, onEdit, onDelete }: TransactionListProps) {
+export function TransactionList({
+    transactions,
+    loading,
+    emptyText = 'この日の取引はありません',
+    onEdit,
+    onDelete,
+}: TransactionListProps) {
     if (loading) {
         return (
-            <div className="space-y-4">
+            <div className="space-y-2.5">
                 {[...Array(3)].map((_, i) => (
-                    <Skeleton key={i} className="h-20 w-full rounded-xl" />
+                    <Skeleton key={i} className="h-[72px] w-full rounded-2xl" />
                 ))}
             </div>
         );
     }
     if (transactions.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center py-12 text-gray-500">
-                <p className="text-sm">この日の取引はありません</p>
+            <div className="flex flex-col items-center justify-center py-10 px-4 text-gray-500 bg-surface/50 rounded-2xl border border-white/[0.05]">
+                <p className="text-sm text-center">{emptyText}</p>
             </div>
         );
     }
@@ -93,7 +100,7 @@ function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps
     };
 
     return (
-        <div className="relative overflow-hidden rounded-xl">
+        <div className="relative overflow-hidden rounded-2xl">
             {/* アクションボタン（背景） */}
             <div className="absolute inset-y-0 right-0 flex">
                 <button
@@ -122,43 +129,60 @@ function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps
             <motion.div
                 {...(bind() as Record<string, unknown>)}
                 style={{ x: offsetX }}
-                className="relative bg-surface-light p-4 rounded-xl touch-pan-y"
-            >    <div className="flex items-center justify-between">
-                    <div className="flex-1 min-w-0">
-                        {/* 取引先/カテゴリ */}
-                        <p className="text-white font-medium truncate">
-                            {transaction.memo || '取引'}
-                        </p>
-                        {/* 日時 */}
-                        <p className="text-gray-500 text-sm">
-                            {transaction.transactionDate
-                                ? format(transaction.transactionDate, 'M/d (E)', { locale: ja })
-                                : '-'}
-                        </p>
+                className="relative bg-surface/90 hover:bg-surface-light/80 border border-white/[0.06] px-4 py-3.5 rounded-2xl touch-pan-y transition-colors"
+            >
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div
+                            className={cn(
+                                'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+                                transaction.type === 'income'
+                                    ? 'bg-income/15 text-income'
+                                    : 'bg-expense/15 text-expense'
+                            )}
+                        >
+                            {transaction.type === 'income' ? (
+                                <ArrowDownLeft className="w-4 h-4" />
+                            ) : (
+                                <ArrowUpRight className="w-4 h-4" />
+                            )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className="text-white text-sm font-semibold truncate">
+                                {transaction.memo?.split('\n')[0] || (transaction.type === 'income' ? '収入' : '支出')}
+                            </p>
+                            <p className="text-gray-500 text-xs mt-0.5">
+                                {transaction.transactionDate
+                                    ? format(transaction.transactionDate, 'M/d (E)', { locale: ja })
+                                    : '-'}
+                            </p>
+                        </div>
                     </div>
 
                     {/* 金額 */}
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                         <p className={cn(
-                            'font-semibold text-lg tabular-nums',
+                            'font-bold text-base tabular-nums',
                             transaction.type === 'income' ? 'text-income' : 'text-expense'
                         )}>
                             {transaction.type === 'income' ? '+' : '-'}
                             {formatCurrency(transaction.amount)}
                         </p>
                         {/* ステータス表示 */}
-                        <div className="flex justify-end gap-2 mt-1">
-                            {/* 予測・自動連動バッジ */}
+                        <div className="flex justify-end items-center gap-1.5 mt-1">
                             {transaction.isEstimate && !transaction.isSettled && (
-                                <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                    ✨ 予測
+                                <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/20">
+                                    <Sparkles className="w-2.5 h-2.5" />
+                                    予測
                                 </span>
                             )}
-                            {/* 消込ステータス */}
                             {transaction.isSettled ? (
-                                <span className="text-xs text-primary-500">消込済</span>
+                                <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-income/15 text-income border border-income/20 font-medium">
+                                    <Check className="w-2.5 h-2.5" />
+                                    消込済
+                                </span>
                             ) : transaction.settlementDate ? (
-                                <span className="text-xs text-gray-500">
+                                <span className="text-[11px] text-gray-500">
                                     {format(transaction.settlementDate, 'M/d予定', { locale: ja })}
                                 </span>
                             ) : null}

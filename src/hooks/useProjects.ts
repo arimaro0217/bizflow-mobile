@@ -21,9 +21,9 @@ import {
     writeBatch
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { stripUndefined } from '../lib/firestoreUtils';
+import { commitInChunks, stripUndefined, type BatchOp } from '../lib/firestoreUtils';
 import type { Project, Client, ProjectStatus, ProjectColor } from '../types';
-import { calculateSettlementDate } from '../lib/settlement';
+import { calculateSettlementDateForClient } from '../lib/settlement';
 
 // =============================================================================
 // 型定義
@@ -129,12 +129,7 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
 
             // 2. 入金予定Transaction作成 (自動連携)
             // 案件の終了日(納品日)を基準に入金日を計算
-            const settlementDate = calculateSettlementDate(
-                data.endDate,
-                client.closingDay,
-                client.paymentMonthOffset,
-                client.paymentDay
-            );
+            const settlementDate = calculateSettlementDateForClient(data.endDate, client);
 
             const transactionRef = doc(collection(db, 'users', uid, 'transactions'));
             batch.set(transactionRef, {
@@ -245,11 +240,9 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
 
                         // 日付同期（Client情報とEndDateが揃っている場合）
                         if (projectEndDate && projectClient) {
-                            const settlementDate = calculateSettlementDate(
+                            const settlementDate = calculateSettlementDateForClient(
                                 projectEndDate,
-                                projectClient.closingDay,
-                                projectClient.paymentMonthOffset,
-                                projectClient.paymentDay
+                                projectClient
                             );
                             updates.transactionDate = projectEndDate;
                             updates.settlementDate = settlementDate;
@@ -272,22 +265,22 @@ export function useProjects(uid: string | undefined): ProjectsState & ProjectsAc
         async (id: string): Promise<void> => {
             if (!uid) throw new Error('ユーザーIDが必要です');
 
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
             // 1. Project削除
             const projectRef = doc(db, 'users', uid, 'projects', id);
-            batch.delete(projectRef);
+            ops.push({ type: 'delete', ref: projectRef });
 
             // 2. 紐づくTransactionを検索して削除
             const transactionsRef = collection(db, 'users', uid, 'transactions');
             const q = query(transactionsRef, where('projectId', '==', id));
             const snapshot = await getDocs(q);
 
-            snapshot.docs.forEach((doc) => {
-                batch.delete(doc.ref);
+            snapshot.docs.forEach((docSnap) => {
+                ops.push({ type: 'delete', ref: docSnap.ref });
             });
 
-            await batch.commit();
+            await commitInChunks(ops);
         },
         [uid]
     );

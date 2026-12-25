@@ -1,8 +1,12 @@
+export type ClientType = 'customer' | 'vendor' | 'both';
+
 // 取引先 (Client)
 export interface Client {
     id: string;
     uid: string; // User ID for security rules
     name: string;
+    clientType?: ClientType; // 区分（customer=得意先, vendor=支払先, both=両方）未設定はcustomer扱い
+    isImmediateSettlement?: boolean; // 即日払い（発生日と同日に決済）
     closingDay: number; // 締日（99=月末）
     paymentMonthOffset: number; // 入金サイト（0=当月, 1=翌月...）
     paymentDay: number; // 支払日（99=月末）

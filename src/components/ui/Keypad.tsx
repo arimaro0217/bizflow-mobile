@@ -37,6 +37,31 @@ const calculate = (left: string, right: string, op: Operator): string => {
 
 export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) {
     const { isKeypadOpen, closeKeypad } = useAppStore();
+
+    return createPortal(
+        <AnimatePresence>
+            {isKeypadOpen && (
+                <KeypadOverlay
+                    key="keypad-overlay-root"
+                    initialValue={initialValue}
+                    onConfirm={onConfirm}
+                    onCancel={onCancel}
+                    closeKeypad={closeKeypad}
+                />
+            )}
+        </AnimatePresence>,
+        document.body
+    );
+}
+
+interface KeypadOverlayProps {
+    initialValue: string;
+    onConfirm: (value: string) => void;
+    onCancel?: () => void;
+    closeKeypad: () => void;
+}
+
+function KeypadOverlay({ initialValue, onConfirm, onCancel, closeKeypad }: KeypadOverlayProps) {
     const [displayValue, setDisplayValue] = useState(initialValue || '0');
     const [previousValue, setPreviousValue] = useState<string | null>(null);
     const [operator, setOperator] = useState<Operator>(null);
@@ -45,30 +70,18 @@ export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) 
     const viewport = useVisualViewport();
     const { trigger: haptic } = useHaptic();
 
-    // 開くたびに状態をリセット
-    useEffect(() => {
-        if (isKeypadOpen) {
-            setPreviousValue(null);
-            setOperator(null);
-            setWaitingForOperand(false);
-            setDisplayValue(initialValue || '0');
-        }
-    }, [isKeypadOpen, initialValue]);
-
     // 背景スクロール防止
     useEffect(() => {
-        if (isKeypadOpen) {
-            const body = document.body;
-            const originalOverflow = body.style.overflow;
-            // 既にhiddenの場合は二重にセットしない（vaul等の干渉を避ける）
-            if (originalOverflow !== 'hidden') {
-                body.style.overflow = 'hidden';
-                return () => {
-                    body.style.overflow = originalOverflow;
-                };
-            }
+        const body = document.body;
+        const originalOverflow = body.style.overflow;
+        // 既にhiddenの場合は二重にセットしない（vaul等の干渉を避ける）
+        if (originalOverflow !== 'hidden') {
+            body.style.overflow = 'hidden';
+            return () => {
+                body.style.overflow = originalOverflow;
+            };
         }
-    }, [isKeypadOpen]);
+    }, []);
 
     const MAX_DIGITS = 10;
 
@@ -143,8 +156,6 @@ export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) 
 
     // キーボードイベントリスナー（PC/外付けキーボード対応）
     useEffect(() => {
-        if (!isKeypadOpen) return;
-
         const handleKeyDown = (e: KeyboardEvent) => {
             // 数字キー (0-9)
             if (/^[0-9]$/.test(e.key)) {
@@ -194,7 +205,7 @@ export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) 
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isKeypadOpen, handleNumberInput, handleOperator, handleConfirm, handleBackspace, handleCancel, handleClear]);
+    }, [handleNumberInput, handleOperator, handleConfirm, handleBackspace, handleCancel, handleClear]);
 
     const formatDisplay = (value: string): string => {
         try {
@@ -222,106 +233,100 @@ export function Keypad({ onConfirm, onCancel, initialValue = '' }: KeypadProps) 
         bottom: 0,
     };
 
-    // AnimatePresence を Portal の中に配置し、条件分岐を内部で行う
-    return createPortal(
-        <AnimatePresence>
-            {isKeypadOpen && (
-                <>
-                    {/* オーバーレイ */}
-                    <motion.div
-                        key="keypad-overlay"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 bg-black/60 z-[9998] touch-none pointer-events-auto"
-                        onClick={handleCancel}
-                    />
+    return (
+        <>
+            {/* オーバーレイ */}
+            <motion.div
+                key="keypad-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 bg-black/60 z-[9998] touch-none pointer-events-auto"
+                onClick={handleCancel}
+            />
 
-                    {/* キーパッドコンテナ */}
-                    <div
-                        className="fixed inset-x-0 z-[9999] flex items-end md:items-center justify-center pointer-events-none"
-                        style={containerStyle}
-                    >
-                        <motion.div
-                            key="keypad-content"
-                            initial={{ y: '100%' }}
-                            animate={{ y: 0 }}
-                            exit={{ y: '100%' }}
-                            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                            className="w-full md:max-w-sm bg-surface-dark rounded-t-3xl md:rounded-2xl pb-safe md:pb-6 pointer-events-auto shadow-2xl overflow-hidden"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            {/* ハンドル（モバイルのみ） */}
-                            <div className="flex justify-center py-3 md:hidden">
-                                <div className="w-12 h-1.5 bg-gray-600 rounded-full" />
-                            </div>
-
-                            {/* ディスプレイ */}
-                            <div className="px-6 pb-4">
-                                <div className="bg-surface rounded-2xl p-4">
-                                    {/* 演算表示 */}
-                                    {previousValue !== null && operator && (
-                                        <p className="text-gray-500 text-right text-sm mb-1">
-                                            {formatDisplay(previousValue)} {operator}
-                                        </p>
-                                    )}
-                                    {/* 現在値 */}
-                                    <p className="text-white text-right text-4xl font-semibold tabular-nums">
-                                        ¥{formatDisplay(displayValue)}
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* キーエリア */}
-                            <div className="px-4 pb-4">
-                                <div className="grid grid-cols-4 gap-2">
-                                    {keys.flat().map((key) => (
-                                        <KeypadButton
-                                            key={key}
-                                            value={key}
-                                            onPress={() => {
-                                                if (key === 'C') {
-                                                    handleClear();
-                                                } else if (['+', '-', '×', '÷'].includes(key)) {
-                                                    handleOperator(key as Operator);
-                                                } else {
-                                                    handleNumberInput(key);
-                                                }
-                                            }}
-                                            isOperator={['+', '-', '×', '÷'].includes(key)}
-                                            isActive={operator === key && waitingForOperand}
-                                        />
-                                    ))}
-                                </div>
-
-                                {/* 下部ボタン */}
-                                <div className="grid grid-cols-3 gap-2 mt-2">
-                                    <button
-                                        onClick={handleCancel}
-                                        className="h-14 rounded-2xl bg-surface-light text-gray-400 flex items-center justify-center active:scale-95 transition-transform"
-                                    >
-                                        <X className="w-6 h-6" />
-                                    </button>
-                                    <button
-                                        onClick={handleBackspace}
-                                        className="h-14 rounded-2xl bg-surface-light text-gray-400 flex items-center justify-center active:scale-95 transition-transform"
-                                    >
-                                        <Delete className="w-6 h-6" />
-                                    </button>
-                                    <button
-                                        onClick={handleConfirm}
-                                        className="h-14 rounded-2xl bg-primary-600 text-white flex items-center justify-center active:scale-95 transition-transform"
-                                    >
-                                        <Check className="w-6 h-6" />
-                                    </button>
-                                </div>
-                            </div>
-                        </motion.div>
+            {/* キーパッドコンテナ */}
+            <div
+                className="fixed inset-x-0 z-[9999] flex items-end md:items-center justify-center pointer-events-none"
+                style={containerStyle}
+            >
+                <motion.div
+                    key="keypad-content"
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                    className="w-full md:max-w-sm bg-surface-dark rounded-t-3xl md:rounded-2xl pb-safe md:pb-6 pointer-events-auto shadow-2xl overflow-hidden"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    {/* ハンドル（モバイルのみ） */}
+                    <div className="flex justify-center py-3 md:hidden">
+                        <div className="w-12 h-1.5 bg-gray-600 rounded-full" />
                     </div>
-                </>
-            )}
-        </AnimatePresence>,
-        document.body
+
+                    {/* ディスプレイ */}
+                    <div className="px-6 pb-4">
+                        <div className="bg-surface rounded-2xl p-4">
+                            {/* 演算表示 */}
+                            {previousValue !== null && operator && (
+                                <p className="text-gray-500 text-right text-sm mb-1">
+                                    {formatDisplay(previousValue)} {operator}
+                                </p>
+                            )}
+                            {/* 現在値 */}
+                            <p className="text-white text-right text-4xl font-semibold tabular-nums">
+                                ¥{formatDisplay(displayValue)}
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* キーエリア */}
+                    <div className="px-4 pb-4">
+                        <div className="grid grid-cols-4 gap-2">
+                            {keys.flat().map((key) => (
+                                <KeypadButton
+                                    key={key}
+                                    value={key}
+                                    onPress={() => {
+                                        if (key === 'C') {
+                                            handleClear();
+                                        } else if (['+', '-', '×', '÷'].includes(key)) {
+                                            handleOperator(key as Operator);
+                                        } else {
+                                            handleNumberInput(key);
+                                        }
+                                    }}
+                                    isOperator={['+', '-', '×', '÷'].includes(key)}
+                                    isActive={operator === key && waitingForOperand}
+                                />
+                            ))}
+                        </div>
+
+                        {/* 下部ボタン */}
+                        <div className="grid grid-cols-3 gap-2 mt-2">
+                            <button
+                                onClick={handleCancel}
+                                className="h-14 rounded-2xl bg-surface-light text-gray-400 flex items-center justify-center active:scale-95 transition-transform"
+                            >
+                                <X className="w-6 h-6" />
+                            </button>
+                            <button
+                                onClick={handleBackspace}
+                                className="h-14 rounded-2xl bg-surface-light text-gray-400 flex items-center justify-center active:scale-95 transition-transform"
+                            >
+                                <Delete className="w-6 h-6" />
+                            </button>
+                            <button
+                                onClick={handleConfirm}
+                                className="h-14 rounded-2xl bg-primary-600 text-white flex items-center justify-center active:scale-95 transition-transform"
+                            >
+                                <Check className="w-6 h-6" />
+                            </button>
+                        </div>
+                    </div>
+                </motion.div>
+            </div>
+        </>
     );
 }
 

@@ -19,10 +19,11 @@ import {
     query,
     orderBy,
     serverTimestamp,
+    deleteField,
     type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { stripUndefined } from '../lib/firestoreUtils';
+import { commitInChunks, stripUndefined, type BatchOp } from '../lib/firestoreUtils';
 import type { Transaction } from '../types';
 
 // Firestoreから取得した生データの型
@@ -58,6 +59,8 @@ export interface CreateTransactionInput {
     clientId?: string;
     categoryId?: string;
     memo?: string;
+    projectId?: string;
+    isEstimate?: boolean;
 }
 
 interface TransactionsState {
@@ -76,6 +79,8 @@ interface TransactionsActions {
     updateTransaction: (id: string, data: Partial<CreateTransactionInput>) => Promise<void>;
     /** 取引を削除 */
     deleteTransaction: (id: string) => Promise<void>;
+    /** 複数取引の消込状態を一括更新 */
+    batchUpdateSettled: (ids: string[], isSettled: boolean) => Promise<void>;
 }
 
 export type UseTransactionsReturn = TransactionsState & TransactionsActions;
@@ -187,10 +192,21 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
 
             const docRef = doc(db, 'users', uid, 'transactions', id);
             const cleanData = stripUndefined({ ...data });
-            await updateDoc(docRef, {
+            const updatePayload: Record<string, unknown> = {
                 ...cleanData,
                 updatedAt: serverTimestamp(),
-            });
+            };
+            // 明示的に undefined が渡された任意フィールドは Firestore からも削除する
+            if ('clientId' in data && data.clientId === undefined) {
+                updatePayload.clientId = deleteField();
+            }
+            if ('projectId' in data && data.projectId === undefined) {
+                updatePayload.projectId = deleteField();
+            }
+            if ('memo' in data && data.memo === undefined) {
+                updatePayload.memo = deleteField();
+            }
+            await updateDoc(docRef, updatePayload);
         },
         [uid]
     );
@@ -206,14 +222,34 @@ export function useTransactions(uid: string | undefined): UseTransactionsReturn 
         [uid]
     );
 
+    // 一括消込更新
+    const batchUpdateSettled = useCallback(
+        async (ids: string[], isSettled: boolean): Promise<void> => {
+            if (!uid) throw new Error('ログインが必要です');
+            if (ids.length === 0) return;
+
+            const ops: BatchOp[] = ids.map((id) => ({
+                type: 'update',
+                ref: doc(db, 'users', uid, 'transactions', id),
+                data: {
+                    isSettled,
+                    updatedAt: serverTimestamp(),
+                },
+            }));
+            await commitInChunks(ops);
+        },
+        [uid]
+    );
+
     return useMemo(
         () => ({
             ...(uid ? state : { transactions: [], loading: false, error: null }),
             addTransaction,
             updateTransaction,
             deleteTransaction,
+            batchUpdateSettled,
         }),
-        [uid, state, addTransaction, updateTransaction, deleteTransaction]
+        [uid, state, addTransaction, updateTransaction, deleteTransaction, batchUpdateSettled]
     );
 }
 

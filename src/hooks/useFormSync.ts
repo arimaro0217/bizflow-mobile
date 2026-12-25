@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { UseFormReturn, FieldValues, Path, PathValue } from 'react-hook-form';
 import type { Client } from '../types';
 
@@ -21,12 +21,14 @@ export function useFormSync<T extends FieldValues>({
     onReset
 }: UseFormSyncProps<T>) {
     const { setValue } = form;
+    const prevOpenRef = useRef(false);
 
-    // 開いたときにリセット
+    // 閉じた状態から開いた瞬間のみリセット（入力中のクライアント選択でフォームが消えるのを防ぐ）
     useEffect(() => {
-        if (open) {
+        if (open && !prevOpenRef.current) {
             onReset();
         }
+        prevOpenRef.current = open;
     }, [open, onReset]);
 
     // 取引先が選択されたらフォームに反映

@@ -50,6 +50,7 @@ interface SmartCalendarProps {
     onProjectCopy?: (project: Project) => void;
     onTransactionClick?: (transaction: Transaction) => void;
     onTransactionDelete?: (transaction: Transaction) => void;
+    onBatchSettle?: (transactions: Transaction[], nextSettled: boolean) => void;
     clients?: Client[];
     /** 日付詳細ポップアップの管理用（リフティング） */
     openDetailSheet?: boolean;
@@ -71,6 +72,7 @@ export function SmartCalendar({
     onProjectCopy,
     onTransactionClick,
     onTransactionDelete,
+    onBatchSettle,
     clients = [],
     openDetailSheet = false,
     detailDate = null,
@@ -465,6 +467,7 @@ export function SmartCalendar({
                     onDetailOpenChange?.(false);
                     onTransactionDelete?.(tx);
                 }}
+                onBatchSettle={onBatchSettle}
             />
         </DndContext>
     );

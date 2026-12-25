@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { useAuth } from './AuthProvider';
+import { useAuth } from './AuthContext';
 import { Wallet, TrendingUp, Shield } from 'lucide-react';
 
 export function LoginPage() {
@@ -116,7 +116,7 @@ export function LoginPage() {
                     </button>
 
                     <p className="text-center text-gray-500 text-[10px] mt-4 opacity-30">
-                        v1.5.0 - Recurring Sync & UI Improvements
+                        v1.6.0 - Report, DailyPulse & AI Bridge API
                     </p>
                 </div>
             </motion.div>

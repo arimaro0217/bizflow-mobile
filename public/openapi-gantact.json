@@ -1,0 +1,110 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GANTACT Mobile AI Bridge API",
+    "description": "GANTACTの資金繰りサマリー取得および音声・チャットからの取引（売上・外注費・経費）登録API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://YOUR_VERCEL_DOMAIN.vercel.app"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/summary": {
+      "get": {
+        "operationId": "getSummary",
+        "summary": "今月の収支サマリー・未決済残高・取引先・進行中案件を取得する",
+        "responses": {
+          "200": {
+            "description": "資金繰りサマリー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions": {
+      "post": {
+        "operationId": "createTransaction",
+        "summary": "収入または支出の取引を新規登録する（取引先名・案件名での自動紐付けに対応）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["type", "amount"],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": ["income", "expense"],
+                    "description": "income（収入・売上）または expense（支出・外注費・経費）"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "description": "金額（半角数字の文字列、例: '50000'）"
+                  },
+                  "transactionDate": {
+                    "type": "string",
+                    "description": "発生日（YYYY-MM-DD形式。省略時は今日）"
+                  },
+                  "settlementDate": {
+                    "type": "string",
+                    "description": "入出金予定日（YYYY-MM-DD形式。省略時は取引先の支払サイトまたは発生日と同日）"
+                  },
+                  "clientName": {
+                    "type": "string",
+                    "description": "取引先・支払先名（登録済みマスタと部分一致で自動紐付け）"
+                  },
+                  "projectTitle": {
+                    "type": "string",
+                    "description": "関連案件名（登録済み案件と部分一致で自動紐付け）"
+                  },
+                  "memo": {
+                    "type": "string",
+                    "description": "取引のメモ（例: 外注費、交通費、LP制作など）"
+                  },
+                  "isSettled": {
+                    "type": "boolean",
+                    "description": "すでに決済済みなら true、未決済予定なら false（デフォルト false）"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "登録成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

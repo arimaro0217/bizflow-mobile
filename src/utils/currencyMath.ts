@@ -10,6 +10,30 @@
 import Decimal from 'decimal.js';
 
 // =============================================================================
+// 内部ヘルパー
+// =============================================================================
+
+/**
+ * 任意の金額文字列・数値を安全な Decimal インスタンスに変換する
+ * 空文字・カンマ入り・NaN等の不正値でもクラッシュせず 0 として扱う
+ */
+export function toSafeDecimal(value: string | number | null | undefined): Decimal {
+    if (value === null || value === undefined || value === '') {
+        return new Decimal(0);
+    }
+    const normalized = String(value).replace(/,/g, '').trim();
+    if (!normalized) {
+        return new Decimal(0);
+    }
+    try {
+        const d = new Decimal(normalized);
+        return d.isFinite() ? d : new Decimal(0);
+    } catch {
+        return new Decimal(0);
+    }
+}
+
+// =============================================================================
 // 基本計算関数
 // =============================================================================
 
@@ -20,7 +44,7 @@ import Decimal from 'decimal.js';
  * @returns 合計（string）
  */
 export function add(a: string, b: string): string {
-    return new Decimal(a || '0').plus(b || '0').toString();
+    return toSafeDecimal(a).plus(toSafeDecimal(b)).toString();
 }
 
 /**
@@ -30,7 +54,7 @@ export function add(a: string, b: string): string {
  * @returns 差額（string）
  */
 export function subtract(a: string, b: string): string {
-    return new Decimal(a || '0').minus(b || '0').toString();
+    return toSafeDecimal(a).minus(toSafeDecimal(b)).toString();
 }
 
 /**
@@ -40,7 +64,7 @@ export function subtract(a: string, b: string): string {
  * @returns 積（string）
  */
 export function multiply(a: string, b: string): string {
-    return new Decimal(a || '0').times(b || '0').toString();
+    return toSafeDecimal(a).times(toSafeDecimal(b)).toString();
 }
 
 /**
@@ -50,11 +74,11 @@ export function multiply(a: string, b: string): string {
  * @returns 商（string）、除数が0の場合は'0'を返す
  */
 export function divide(a: string, b: string): string {
-    const divisor = new Decimal(b || '0');
+    const divisor = toSafeDecimal(b);
     if (divisor.isZero()) {
         return '0';
     }
-    return new Decimal(a || '0').dividedBy(divisor).toString();
+    return toSafeDecimal(a).dividedBy(divisor).toString();
 }
 
 // =============================================================================
@@ -68,7 +92,7 @@ export function divide(a: string, b: string): string {
  */
 export function sum(amounts: string[]): string {
     return amounts.reduce(
-        (acc, amount) => acc.plus(amount || '0'),
+        (acc, amount) => acc.plus(toSafeDecimal(amount)),
         new Decimal(0)
     ).toString();
 }
@@ -97,14 +121,14 @@ export function calculateGrossProfit(income: string, expense: string): string {
  * @returns 粗利率（%）、売上高が0の場合は0を返す
  */
 export function calculateProfitMargin(grossProfit: string, income: string): number {
-    const incomeDecimal = new Decimal(income || '0');
+    const incomeDecimal = toSafeDecimal(income);
 
     // ゼロ除算ガード
     if (incomeDecimal.isZero()) {
         return 0;
     }
 
-    const margin = new Decimal(grossProfit || '0')
+    const margin = toSafeDecimal(grossProfit)
         .dividedBy(incomeDecimal)
         .times(100);
 
@@ -131,52 +155,47 @@ export function formatCurrency(
 ): string {
     const { showSign = false, compact = false } = options;
 
-    const decimal = new Decimal(amount || '0');
+    const decimal = toSafeDecimal(amount);
     const num = decimal.toNumber();
+    const signPrefix = num < 0 ? '-' : showSign && num > 0 ? '+' : '';
 
     if (compact) {
         const absNum = Math.abs(num);
         if (absNum >= 100000000) {
-            const value = (num / 100000000).toFixed(1);
-            return showSign && num > 0 ? `+¥${value}億` : `¥${value}億`;
+            const value = (absNum / 100000000).toFixed(1);
+            return `${signPrefix}¥${value}億`;
         }
         if (absNum >= 10000) {
-            const value = (num / 10000).toFixed(1);
-            return showSign && num > 0 ? `+¥${value}万` : `¥${value}万`;
+            const value = (absNum / 10000).toFixed(1);
+            return `${signPrefix}¥${value}万`;
         }
     }
 
     const formatted = Math.abs(num).toLocaleString('ja-JP');
-
-    if (num < 0) {
-        return `-¥${formatted}`;
-    }
-    if (showSign && num > 0) {
-        return `+¥${formatted}`;
-    }
-    return `¥${formatted}`;
+    return `${signPrefix}¥${formatted}`;
 }
 
 /**
  * 数値が正か負かを判定
  */
 export function isPositive(amount: string): boolean {
-    return new Decimal(amount || '0').isPositive() && !new Decimal(amount || '0').isZero();
+    const d = toSafeDecimal(amount);
+    return d.isPositive() && !d.isZero();
 }
 
 export function isNegative(amount: string): boolean {
-    return new Decimal(amount || '0').isNegative();
+    return toSafeDecimal(amount).isNegative();
 }
 
 export function isZero(amount: string): boolean {
-    return new Decimal(amount || '0').isZero();
+    return toSafeDecimal(amount).isZero();
 }
 
 /**
  * Decimalインスタンスを取得（チェーン計算用）
  */
 export function decimal(amount: string): Decimal {
-    return new Decimal(amount || '0');
+    return toSafeDecimal(amount);
 }
 
 export default {

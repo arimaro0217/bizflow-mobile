@@ -21,8 +21,8 @@ import {
     getDocs,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { calculateSettlementDate } from '../lib/settlement';
-import { stripUndefined } from '../lib/firestoreUtils';
+import { calculateSettlementDateForClient } from '../lib/settlement';
+import { commitInChunks, stripUndefined, type BatchOp } from '../lib/firestoreUtils';
 import type { Project, ProjectStatus, ProjectColor, Client } from '../types';
 
 // =============================================================================
@@ -187,7 +187,7 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
             // 1. 新しいProjectドキュメントを作成
             // -----------------------------------------------------------------
             const projectRef = doc(projectsRef);
-            const projectData = {
+            const cleanProjectData = stripUndefined({
                 clientId: data.clientId,
                 title: data.title,
                 startDate: data.startDate,
@@ -195,13 +195,15 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                 status: data.status || 'draft',
                 color: data.color || 'blue',
                 estimatedAmount: data.estimatedAmount,
-                memo: data.memo || null,
+                memo: data.memo || undefined,
                 // 新規フィールド
                 tags: data.tags || [],
                 isImportant: data.isImportant || false,
                 progress: data.progress || 0,
                 urls: data.urls || [],
-
+            });
+            const projectData = {
+                ...cleanProjectData,
                 uid, // 認証UIDを追加（セキュリティルールで必要）
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -212,12 +214,7 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
             // 2. 自動連動: 入金予定Transactionを生成
             // -----------------------------------------------------------------
             // 取引先の支払サイト設定から入金予定日を計算
-            const settlementDate = calculateSettlementDate(
-                data.endDate,           // 案件終了日（納品日）を基準
-                client.closingDay,       // 締日
-                client.paymentMonthOffset, // 支払月オフセット
-                client.paymentDay        // 支払日
-            );
+            const settlementDate = calculateSettlementDateForClient(data.endDate, client);
 
             // 日付計算結果の妥当性チェック
             if (isNaN(settlementDate.getTime())) {
@@ -355,11 +352,9 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                                     }
 
                                     // 支払サイトに基づいて入金予定日を計算
-                                    const newSettlementDate = calculateSettlementDate(
+                                    const newSettlementDate = calculateSettlementDateForClient(
                                         effectiveEndDate,
-                                        clientData.closingDay,
-                                        clientData.paymentMonthOffset,
-                                        clientData.paymentDay
+                                        clientData
                                     );
 
                                     if (!isNaN(newSettlementDate.getTime())) {
@@ -396,11 +391,11 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
         async (id: string, deleteRelatedTransactions: boolean = false): Promise<void> => {
             if (!uid) throw new Error('ログインが必要です');
 
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
             // 案件を削除
             const projectRef = doc(db, 'users', uid, 'projects', id);
-            batch.delete(projectRef);
+            ops.push({ type: 'delete', ref: projectRef });
 
             // 関連するTransactionも削除する場合
             if (deleteRelatedTransactions) {
@@ -409,13 +404,13 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
                 const snapshot = await getDocs(q);
 
                 snapshot.forEach((docSnap) => {
-                    batch.delete(docSnap.ref);
+                    ops.push({ type: 'delete', ref: docSnap.ref });
                 });
 
                 console.log(`関連トランザクションも削除: ${snapshot.size}件`);
             }
 
-            await batch.commit();
+            await commitInChunks(ops);
             console.log(`案件を削除しました: ${id}`);
         },
         [uid]
@@ -429,11 +424,15 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
             if (!uid) throw new Error('ログインが必要です');
 
             const projectRef = doc(db, 'users', uid, 'projects', id);
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
-            batch.update(projectRef, {
-                status,
-                updatedAt: serverTimestamp(),
+            ops.push({
+                type: 'update',
+                ref: projectRef,
+                data: {
+                    status,
+                    updatedAt: serverTimestamp(),
+                },
             });
 
             // -----------------------------------------------------------------
@@ -451,9 +450,13 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
 
                 const snapshot = await getDocs(q);
                 snapshot.forEach((docSnap) => {
-                    batch.update(docSnap.ref, {
-                        isEstimate: false,
-                        updatedAt: serverTimestamp()
+                    ops.push({
+                        type: 'update',
+                        ref: docSnap.ref,
+                        data: {
+                            isEstimate: false,
+                            updatedAt: serverTimestamp()
+                        },
                     });
                 });
                 console.log(`案件連携: ${snapshot.size}件の入金予定を確定状態に変更しました`);
@@ -469,15 +472,19 @@ export function useProjectOperations(uid: string | undefined): UseProjectOperati
 
                 const snapshot = await getDocs(q);
                 snapshot.forEach((docSnap) => {
-                    batch.update(docSnap.ref, {
-                        isEstimate: true,
-                        updatedAt: serverTimestamp()
+                    ops.push({
+                        type: 'update',
+                        ref: docSnap.ref,
+                        data: {
+                            isEstimate: true,
+                            updatedAt: serverTimestamp()
+                        },
                     });
                 });
                 console.log(`案件連携: ${snapshot.size}件の入金予定を見込み状態に戻しました`);
             }
 
-            await batch.commit();
+            await commitInChunks(ops);
             console.log(`案件ステータスを更新: ${id} -> ${status}`);
         },
         [uid]

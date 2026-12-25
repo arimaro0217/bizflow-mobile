@@ -10,7 +10,7 @@
 import { useMemo } from 'react';
 import Decimal from 'decimal.js';
 import type { Transaction, Project } from '../../../types';
-import { calculateProfitMargin } from '../../../utils/currencyMath';
+import { calculateProfitMargin, toSafeDecimal } from '../../../utils/currencyMath';
 
 // =============================================================================
 // 型定義
@@ -78,13 +78,13 @@ export function useProjectFinancials(
         // ---------------------------------------------------------------------
         // 売上高（収入合計）
         const totalIncome = incomeTransactions.reduce(
-            (acc, tx) => acc.plus(tx.amount || '0'),
+            (acc, tx) => acc.plus(toSafeDecimal(tx.amount)),
             new Decimal(0)
         );
 
         // 経費合計
         const totalExpense = expenseTransactions.reduce(
-            (acc, tx) => acc.plus(tx.amount || '0'),
+            (acc, tx) => acc.plus(toSafeDecimal(tx.amount)),
             new Decimal(0)
         );
 

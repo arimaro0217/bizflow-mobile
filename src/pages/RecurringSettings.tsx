@@ -35,6 +35,7 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
 
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isClientSheetOpen, setIsClientSheetOpen] = useState(false);
+    const [clientFilter, setClientFilter] = useState<'all' | 'customer' | 'vendor'>('all');
     const [isClientFormOpen, setIsClientFormOpen] = useState(false);
     const [selectedClient, setSelectedClient] = useState<Client | null>(null);
     const [editingMaster, setEditingMaster] = useState<RecurringMaster | null>(null);
@@ -196,7 +197,11 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
                 }}
                 onSubmit={handleSubmitMaster}
                 clients={clients}
-                onOpenClientSheet={() => setIsClientSheetOpen(true)}
+                onOpenClientSheet={(currentType) => {
+                    setClientFilter(currentType === 'expense' ? 'vendor' : currentType === 'income' ? 'customer' : 'all');
+                    setIsClientSheetOpen(true);
+                }}
+                onClearClient={() => setSelectedClient(null)}
                 selectedClient={selectedClient}
                 initialMaster={editingMaster}
                 onDelete={handleDeleteMaster}
@@ -207,6 +212,7 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
                 open={isClientSheetOpen}
                 onOpenChange={setIsClientSheetOpen}
                 clients={clients}
+                defaultFilter={clientFilter}
                 onSelect={(client) => {
                     setSelectedClient(client);
                     setIsClientSheetOpen(false);
@@ -222,6 +228,7 @@ export default function RecurringSettings({ onBack }: RecurringSettingsProps) {
                 open={isClientFormOpen}
                 onOpenChange={setIsClientFormOpen}
                 onSubmit={handleCreateClient}
+                defaultClientType={clientFilter === 'vendor' ? 'vendor' : 'customer'}
             />
 
             <ConfirmDrawer

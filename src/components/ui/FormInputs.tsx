@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Building2, Info } from 'lucide-react';
+import { Calendar, Building2, Info, X } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
@@ -85,27 +85,43 @@ interface FormSelectButtonProps {
     placeholder: string;
     displayValue?: string;
     onClick: () => void;
+    onClear?: () => void;
     label: string;
     icon?: React.ReactNode;
     error?: string;
 }
 
-export function FormSelectButton({ value, placeholder, displayValue, onClick, label, icon, error }: FormSelectButtonProps) {
+export function FormSelectButton({ value, placeholder, displayValue, onClick, onClear, label, icon, error }: FormSelectButtonProps) {
     return (
         <FormField label={label} error={error}>
-            <button
-                type="button"
-                onClick={onClick}
-                className="w-full flex items-center gap-3 p-4 bg-surface rounded-xl text-left hover:bg-surface-light transition-colors"
-            >
-                {icon || <Building2 className="w-5 h-5 text-gray-400" />}
-                <span className={cn(
-                    "flex-1",
-                    value ? 'text-white' : 'text-gray-500'
-                )}>
-                    {displayValue || value || placeholder}
-                </span>
-            </button>
+            <div className="flex items-center gap-2 bg-surface rounded-xl hover:bg-surface-light transition-colors">
+                <button
+                    type="button"
+                    onClick={onClick}
+                    className="flex-1 flex items-center gap-3 p-4 text-left min-w-0"
+                >
+                    {icon || <Building2 className="w-5 h-5 text-gray-400 shrink-0" />}
+                    <span className={cn(
+                        "flex-1 truncate",
+                        value ? 'text-white' : 'text-gray-500'
+                    )}>
+                        {displayValue || value || placeholder}
+                    </span>
+                </button>
+                {value && onClear && (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onClear();
+                        }}
+                        aria-label="選択を解除"
+                        className="p-3 mr-1 text-gray-400 hover:text-white transition-colors shrink-0"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                )}
+            </div>
         </FormField>
     );
 }

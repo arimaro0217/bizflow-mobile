@@ -1,23 +1,34 @@
 import { useState, useMemo } from 'react';
 import { isSameMonth, startOfMonth } from 'date-fns';
 import { Plus, Settings, Wallet, LayoutDashboard, LogOut, TrendingUp, PieChart, Repeat, CheckCircle, AlertCircle } from 'lucide-react';
-import { AppLayout } from '../components/layout/AppLayout';
+import { AppLayout, type AmbientMood } from '../components/layout/AppLayout';
 import { motion } from 'framer-motion';
 import { useAuth } from '../features/auth';
 import { TransactionList } from '../features/calendar';
 import { CalendarContainer } from '../features/dashboard/CalendarContainer';
 import { ClientSheet, ClientFormSheet } from '../features/clients';
-import { TransactionForm } from '../features/transactions';
-import { ToggleSwitch, Skeleton, ConfirmDrawer } from '../components/ui';
+import { TransactionForm, type TransactionPreset } from '../features/transactions';
+import { ConfirmDrawer } from '../components/ui';
+import { DailyPulse } from '../features/dashboard/DailyPulse';
 import { useAppStore } from '../stores/appStore';
 import { ProjectCreateWizard } from '../features/projects/components/ProjectCreateWizard';
+import { ProjectDetailSheet } from '../features/projects/components/ProjectDetailSheet';
 import { useTransactions, useClients, type CreateTransactionInput, type CreateClientInput, useHaptic, useProjectOperations } from '../hooks';
 import type { Client, Transaction, ClientFormData, ProjectColor, Project } from '../types';
 import RecurringSettings from './RecurringSettings';
 import SettingsPage from './SettingsPage';
 import ClientManagementPage from './ClientManagementPage';
+import ReportPage from './ReportPage';
 import { mapTransactionsForCalendar, getDisplayDate, filterTransactionsByDate } from '../lib/transactionHelpers';
 import { convertProjectToTransaction } from '../lib/projectHelpers';
+import { formatCurrency, toSafeDecimal } from '../utils/currencyMath';
+import {
+    getSavedCashCalibration,
+    saveCashCalibration,
+    getSavedMonthlyGoal,
+    saveMonthlyGoal,
+    type CashCalibration,
+} from '../utils/cashflowForecast';
 import Decimal from 'decimal.js';
 import { toast } from 'sonner';
 
@@ -25,7 +36,6 @@ export default function Dashboard() {
     const { user, signOut } = useAuth();
     const {
         viewMode,
-        toggleViewMode,
         selectedDate,
         setSelectedDate,
         currentMonth,
@@ -40,10 +50,28 @@ export default function Dashboard() {
     const [showRecurringSettings, setShowRecurringSettings] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showClientManagement, setShowClientManagement] = useState(false);
+    const [showReport, setShowReport] = useState(false);
+    const [isFocusMode, setIsFocusMode] = useState(false);
+    const [txPreset, setTxPreset] = useState<TransactionPreset | null>(null);
+    const [cashCalibration, setCashCalibration] = useState<CashCalibration>(() => getSavedCashCalibration());
+    const [monthlyGoal, setMonthlyGoal] = useState<string>(() => getSavedMonthlyGoal());
+
+    const handleUpdateCalibration = (cal: CashCalibration) => {
+        saveCashCalibration(cal);
+        setCashCalibration(cal);
+    };
+
+    const handleUpdateMonthlyGoal = (goal: string) => {
+        saveMonthlyGoal(goal);
+        setMonthlyGoal(goal);
+    };
     const [isProjectWizardOpen, setIsProjectWizardOpen] = useState(false);
     const [isCopyMode, setIsCopyMode] = useState(false);
     const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
     const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
+    const [detailProjectId, setDetailProjectId] = useState<string | null>(null);
+    const [returnToProjectId, setReturnToProjectId] = useState<string | null>(null);
+    const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
 
     // ウィザードからの取引先作成フロー制御用
     const [returnToProjectWizard, setReturnToProjectWizard] = useState(false);
@@ -53,9 +81,14 @@ export default function Dashboard() {
     const [formInitialDate, setFormInitialDate] = useState(new Date());
 
     // Firestoreからリアルタイムでデータを取得
-    const { transactions, loading: transactionsLoading, addTransaction, updateTransaction, deleteTransaction } = useTransactions(user?.uid);
+    const { transactions, loading: transactionsLoading, addTransaction, updateTransaction, deleteTransaction, batchUpdateSettled } = useTransactions(user?.uid);
     const { clients, addClient, updateClient, deleteClient, updateClientsOrder } = useClients(user?.uid);
-    const { projects, createProject, updateProject, deleteProject } = useProjectOperations(user?.uid);
+    const { projects, createProject, updateProject, deleteProject, updateProjectStatus } = useProjectOperations(user?.uid);
+
+    const detailProject = useMemo(
+        () => (detailProjectId ? projects.find((p) => p.id === detailProjectId) ?? null : null),
+        [detailProjectId, projects]
+    );
 
     // 日付詳細ポップアップの状態（各カレンダーから引き上げ）
     const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false);
@@ -101,6 +134,9 @@ export default function Dashboard() {
         return filterTransactionsByDate(displayTransactions, detailDate, viewMode);
     }, [displayTransactions, detailDate, viewMode]);
 
+    // シートを開く際の取引種別（ClientSheetの初期フィルタ用）
+    const [clientSheetDefaultFilter, setClientSheetDefaultFilter] = useState<'all' | 'customer' | 'vendor'>('all');
+
     // 編集中のステート
     const [editingClient, setEditingClient] = useState<Client | null>(null);
     const [editingProject, setEditingProject] = useState<Project | undefined>(undefined);
@@ -114,8 +150,9 @@ export default function Dashboard() {
                 transactionDate: data.transactionDate ?? new Date(),
                 settlementDate: data.settlementDate ?? null,
                 isSettled: data.isSettled || false,
-                ...(data.clientId && { clientId: data.clientId }),
-                ...(data.memo && { memo: data.memo }),
+                clientId: data.clientId || undefined,
+                projectId: data.projectId || undefined,
+                memo: data.memo || undefined,
             };
 
             if (editingTransaction) {
@@ -171,6 +208,64 @@ export default function Dashboard() {
             setTransactionClient(null);
         }
         setIsTransactionFormOpen(true);
+    };
+
+    const handleToggleSettle = async (transaction: Transaction) => {
+        if (transaction.id.startsWith('project-virtual-')) return;
+        const nextSettled = !transaction.isSettled;
+        try {
+            await updateTransaction(transaction.id, { isSettled: nextSettled });
+            haptic('success');
+            toast.success(
+                nextSettled
+                    ? transaction.type === 'income'
+                        ? `+${formatCurrency(transaction.amount)} 入金消込完了！`
+                        : `${formatCurrency(transaction.amount)} 支払消込完了`
+                    : '未決済に戻しました',
+                {
+                    description: nextSettled
+                        ? 'キャッシュフローが最新化されました'
+                        : undefined,
+                    action: {
+                        label: '取り消す',
+                        onClick: () => {
+                            updateTransaction(transaction.id, { isSettled: !nextSettled }).catch(() => {});
+                        },
+                    },
+                }
+            );
+        } catch (error) {
+            console.error('消込更新エラー:', error);
+            haptic('error');
+            toast.error('消込状態の更新に失敗しました');
+        }
+    };
+
+    const handleBatchSettle = async (targetTxs: Transaction[], nextSettled: boolean) => {
+        const ids = targetTxs.filter((t) => !t.id.startsWith('project-virtual-')).map((t) => t.id);
+        if (ids.length === 0) return;
+
+        try {
+            await batchUpdateSettled(ids, nextSettled);
+            haptic('success');
+            toast.success(
+                nextSettled
+                    ? `${ids.length}件を消込済みにしました`
+                    : `${ids.length}件を未決済に戻しました`,
+                {
+                    action: {
+                        label: '取り消す',
+                        onClick: () => {
+                            batchUpdateSettled(ids, !nextSettled).catch(() => {});
+                        },
+                    },
+                }
+            );
+        } catch (error) {
+            console.error('一括消込エラー:', error);
+            haptic('error');
+            toast.error('消込状態の更新に失敗しました');
+        }
     };
 
     const handleCancelTransaction = () => {
@@ -234,6 +329,8 @@ export default function Dashboard() {
                 // 編集モード
                 await updateClient(editingClient.id, {
                     name: data.name,
+                    clientType: data.clientType,
+                    isImmediateSettlement: data.isImmediateSettlement,
                     closingDay: data.closingDay,
                     paymentMonthOffset: data.paymentMonthOffset,
                     paymentDay: data.paymentDay,
@@ -244,6 +341,8 @@ export default function Dashboard() {
                 // 新規作成モード
                 const input: CreateClientInput = {
                     name: data.name,
+                    clientType: data.clientType,
+                    isImmediateSettlement: data.isImmediateSettlement,
                     closingDay: data.closingDay,
                     paymentMonthOffset: data.paymentMonthOffset,
                     paymentDay: data.paymentDay,
@@ -428,7 +527,7 @@ export default function Dashboard() {
                 const date = getDisplayDate(t, viewMode);
                 return t.type === 'income' && date && isSameMonth(date, monthStart);
             })
-            .reduce((sum: Decimal, t: Transaction) => sum.plus(t.amount || '0'), new Decimal(0));
+            .reduce((sum: Decimal, t: Transaction) => sum.plus(toSafeDecimal(t.amount)), new Decimal(0));
     }, [displayTransactions, currentMonth, viewMode]);
 
     const expenseTotal = useMemo(() => {
@@ -438,7 +537,7 @@ export default function Dashboard() {
                 const date = getDisplayDate(t, viewMode);
                 return t.type === 'expense' && date && isSameMonth(date, monthStart);
             })
-            .reduce((sum: Decimal, t: Transaction) => sum.plus(t.amount || '0'), new Decimal(0));
+            .reduce((sum: Decimal, t: Transaction) => sum.plus(toSafeDecimal(t.amount)), new Decimal(0));
     }, [displayTransactions, currentMonth, viewMode]);
 
     // 入金予測（決済日が表示月の収入）
@@ -446,8 +545,22 @@ export default function Dashboard() {
         const monthStart = startOfMonth(currentMonth);
         return displayTransactions
             .filter((t: Transaction) => t.type === 'income' && t.settlementDate && isSameMonth(t.settlementDate, monthStart))
-            .reduce((sum: Decimal, t: Transaction) => sum.plus(t.amount || '0'), new Decimal(0));
+            .reduce((sum: Decimal, t: Transaction) => sum.plus(toSafeDecimal(t.amount)), new Decimal(0));
     }, [displayTransactions, currentMonth]);
+
+    // 色彩心理学に基づく動的環境光ムード算出
+    const ambientMood = useMemo<AmbientMood>(() => {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const hasOverdue = displayTransactions.some((t) => {
+            if (t.isSettled) return false;
+            const d = t.settlementDate || t.transactionDate;
+            return d ? d < todayStart : false;
+        });
+        if (hasOverdue) return 'caution';
+        if (incomeTotal.minus(expenseTotal).isPositive()) return 'prosperity';
+        return 'calm';
+    }, [displayTransactions, incomeTotal, expenseTotal]);
 
     const sidebarContent = (
         <div className="flex flex-col h-full">
@@ -465,7 +578,10 @@ export default function Dashboard() {
                     <LayoutDashboard className="w-5 h-5" />
                     ダッシュボード
                 </button>
-                <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-400 hover:bg-white/5 rounded-xl font-medium transition-colors">
+                <button
+                    onClick={() => setShowReport(true)}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-gray-400 hover:bg-white/5 rounded-xl font-medium transition-colors"
+                >
                     <PieChart className="w-5 h-5" />
                     レポート
                 </button>
@@ -499,25 +615,35 @@ export default function Dashboard() {
 
     const headerContent = (
         <div className="flex items-center justify-between h-16 px-4 md:px-0 w-full">
-            <h1 className="text-xl font-bold text-white md:hidden">GANTACT</h1>
-
-            <div className="hidden md:block">
-                <h2 className="text-lg font-semibold text-white">ダッシュボード</h2>
-                <p className="text-xs text-gray-400">資金繰りの状況を一目で確認できます</p>
+            <div className="flex items-center gap-2.5 md:hidden">
+                <div className="w-8 h-8 bg-gradient-to-br from-primary-400 to-primary-700 rounded-xl flex items-center justify-center shadow-md shadow-primary-500/20 ring-1 ring-white/15">
+                    <Wallet className="w-4 h-4 text-white" />
+                </div>
+                <h1 className="text-lg font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-300">
+                    GANTACT
+                </h1>
             </div>
 
-            <div className="flex items-center gap-4 ml-auto">
-                <ToggleSwitch
-                    checked={viewMode === 'cash'}
-                    onChange={toggleViewMode}
-                    leftLabel="発生"
-                    rightLabel="入金"
-                />
+            <div className="hidden md:block">
+                <h2 className="text-lg font-semibold text-white tracking-tight">ダッシュボード</h2>
+                <p className="text-xs text-gray-400">資金繰りと案件の進捗を一目で把握</p>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+                <button
+                    onClick={() => setShowReport(true)}
+                    className="md:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-gray-200 transition-colors border border-white/[0.08]"
+                    aria-label="レポートを表示"
+                >
+                    <PieChart className="w-3.5 h-3.5 text-blue-400" />
+                    レポート
+                </button>
                 <button
                     onClick={() => setShowSettings(true)}
-                    className="md:hidden p-2 rounded-full hover:bg-surface-light transition-colors"
+                    className="md:hidden p-2 rounded-full hover:bg-white/[0.06] transition-colors"
+                    aria-label="設定"
                 >
-                    <Settings className="w-6 h-6 text-gray-400" />
+                    <Settings className="w-5 h-5 text-gray-300" />
                 </button>
             </div>
         </div>
@@ -537,7 +663,7 @@ export default function Dashboard() {
                 setShowClientManagement(true);
                 break;
             case 'report':
-                // TODO: レポート画面実装時に追加
+                setShowReport(true);
                 break;
         }
     };
@@ -573,90 +699,108 @@ export default function Dashboard() {
         );
     }
 
+    // レポート画面
+    if (showReport) {
+        return (
+            <ReportPage
+                onBack={() => setShowReport(false)}
+                transactions={displayTransactions}
+                clients={clients}
+                projects={projects}
+                cashCalibration={cashCalibration}
+                onUpdateCalibration={handleUpdateCalibration}
+                monthlyGoal={monthlyGoal}
+                onUpdateMonthlyGoal={handleUpdateMonthlyGoal}
+                onSelectProject={(project) => {
+                    setShowReport(false);
+                    setDetailProjectId(project.id);
+                }}
+                onSettleTransaction={handleToggleSettle}
+            />
+        );
+    }
+
     return (
-        <AppLayout sidebar={sidebarContent} header={headerContent}>
+        <AppLayout sidebar={sidebarContent} header={headerContent} mood={ambientMood}>
             {/* メインコンテンツ */}
             <div className="space-y-4 max-w-5xl mx-auto pb-20 md:pb-24">
-                {/* すべての画面サイズで CalendarContainer を使用（週/月切り替え付） */}
-                <CalendarContainer
-                    projects={projects}
+                {/* 今日の状況＆ワンタップ消込フィード */}
+                <DailyPulse
                     transactions={displayTransactions}
                     clients={clients}
-                    calendarTransactions={mapTransactionsForCalendar(displayTransactions, viewMode)}
-                    onDateClick={handleDateClick}
-                    onDateDoubleClick={handleDateDoubleClick}
-                    onProjectClick={handleEditProject}
-                    onProjectCopy={handleCopyProject}
-                    onTransactionClick={handleEditTransaction}
-                    onTransactionDelete={handleDeleteTransaction}
-                    // 日付詳細ポップアップの制御
-                    openDetailSheet={isDetailSheetOpen}
-                    detailDate={detailDate}
-                    detailTransactions={detailTransactions}
-                    onDetailOpenChange={setIsDetailSheetOpen}
+                    projects={projects}
+                    cashCalibration={cashCalibration}
+                    onUpdateCalibration={handleUpdateCalibration}
+                    monthlyGoal={monthlyGoal}
+                    loading={transactionsLoading}
+                    isFocusMode={isFocusMode}
+                    onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
+                    onSettleTransaction={handleToggleSettle}
+                    onOpenTransaction={handleEditTransaction}
+                    onOpenProject={(project) => setDetailProjectId(project.id)}
+                    onOpenReport={() => setShowReport(true)}
+                    onQuickPreset={(preset) => {
+                        setFormInitialDate(new Date());
+                        setEditingTransaction(null);
+                        setTransactionClient(null);
+                        setTxPreset(preset);
+                        setIsTransactionFormOpen(true);
+                    }}
                 />
 
-                {/* PC: リスト+サマリー */}
-                <div className="hidden md:block">
+                {!isFocusMode && (
+                    <>
+                        {/* すべての画面サイズで CalendarContainer を使用（週/月切り替え付） */}
+                        <CalendarContainer
+                            projects={projects}
+                            transactions={displayTransactions}
+                            clients={clients}
+                            calendarTransactions={mapTransactionsForCalendar(displayTransactions, viewMode)}
+                            onDateClick={handleDateClick}
+                            onDateDoubleClick={handleDateDoubleClick}
+                            onProjectClick={(project) => setDetailProjectId(project.id)}
+                            onProjectCopy={handleCopyProject}
+                            onTransactionClick={handleEditTransaction}
+                            onTransactionDelete={handleDeleteTransaction}
+                            onBatchSettle={handleBatchSettle}
+                            onOpenReport={() => setShowReport(true)}
+                            // 日付詳細ポップアップの制御
+                            openDetailSheet={isDetailSheetOpen}
+                            detailDate={detailDate}
+                            detailTransactions={detailTransactions}
+                            onDetailOpenChange={setIsDetailSheetOpen}
+                        />
 
-                    {/* トランザクションリスト + PCサマリー */}
-                    <div className="grid grid-cols-2 gap-6 mt-6">
-                        <div>
-                            <h2 className="text-gray-400 text-sm font-medium mb-4 px-1 flex items-center gap-2">
-                                <TrendingUp className="w-4 h-4" />
-                                {viewMode === 'accrual' ? '発生予定' : '入出金予定'}
-                                {transactionsLoading && (
-                                    <span className="text-xs text-primary-400">読み込み中...</span>
-                                )}
-                            </h2>
+                        {/* トランザクションリスト（重複サマリーを廃止しシンプルに） */}
+                        <div className="mt-6">
+                            <div className="flex items-center justify-between mb-3 px-1">
+                                <h2 className="text-gray-400 text-sm font-medium flex items-center gap-2">
+                                    <TrendingUp className="w-4 h-4" />
+                                    {viewMode === 'accrual' ? '直近の発生予定' : viewMode === 'cash' ? '直近の入出金予定' : '直近の取引'}
+                                    {transactionsLoading && (
+                                        <span className="text-xs text-primary-400">読み込み中...</span>
+                                    )}
+                                </h2>
+                                <span className="hidden md:inline text-xs text-gray-500 tabular-nums">
+                                    今月の入金予測: ¥{cashInTotal.toNumber().toLocaleString()}
+                                </span>
+                            </div>
                             <TransactionList
-                                transactions={displayTransactions}
+                                transactions={displayTransactions.slice(0, 10)}
                                 loading={transactionsLoading}
+                                emptyText="まだ取引がありません。右下の＋ボタンから登録できます"
                                 onEdit={handleEditTransaction}
                                 onDelete={handleDeleteTransaction}
                             />
                         </div>
-                        {/* PC表示用のサマリー */}
-                        <div className="p-6 bg-surface rounded-2xl border border-white/5 h-fit">
-                            <h3 className="text-lg font-medium text-white mb-4">今月のサマリー</h3>
-                            <div className="space-y-4">
-                                {transactionsLoading ? (
-                                    <>
-                                        <Skeleton className="h-20 w-full rounded-xl" />
-                                        <Skeleton className="h-20 w-full rounded-xl" />
-                                        <Skeleton className="h-20 w-full rounded-xl" />
-                                    </>
-                                ) : (
-                                    <>
-                                        <div className="p-4 bg-surface-light rounded-xl border border-white/5">
-                                            <p className="text-sm text-gray-400 mb-1">売上 (発生)</p>
-                                            <p className="text-2xl font-bold text-income">
-                                                ¥{incomeTotal.toNumber().toLocaleString()}
-                                            </p>
-                                        </div>
-                                        <div className="p-4 bg-surface-light rounded-xl border border-white/5">
-                                            <p className="text-sm text-gray-400 mb-1">支出 (発生)</p>
-                                            <p className="text-2xl font-bold text-expense">
-                                                ¥{expenseTotal.toNumber().toLocaleString()}
-                                            </p>
-                                        </div>
-                                        <div className="p-4 bg-primary-500/10 rounded-xl border border-primary-500/20">
-                                            <p className="text-sm text-primary-400 mb-1">入金予測 (決済)</p>
-                                            <p className="text-2xl font-bold text-white">
-                                                ¥{cashInTotal.toNumber().toLocaleString()}
-                                            </p>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                    </>
+                )}
             </div>
 
             {/* FAB (Floating Action Button) */}
             <motion.button
-                whileTap={{ scale: 0.9 }}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={() => {
                     if (viewMode === 'project') {
                         setEditingProject(undefined);
@@ -671,9 +815,10 @@ export default function Dashboard() {
                         setIsTransactionFormOpen(true);
                     }
                 }}
-                className="fixed bottom-6 right-6 md:bottom-10 md:right-10 w-14 h-14 bg-primary-500 hover:bg-primary-600 rounded-full shadow-lg shadow-primary-500/30 flex items-center justify-center text-white z-20 transition-colors"
+                aria-label="新規登録"
+                className="fixed bottom-6 right-6 md:bottom-10 md:right-10 w-14 h-14 bg-gradient-to-br from-primary-400 to-primary-600 rounded-full shadow-xl shadow-primary-500/30 ring-1 ring-white/25 flex items-center justify-center text-white z-20 transition-shadow hover:shadow-primary-500/45"
             >
-                <Plus className="w-8 h-8" />
+                <Plus className="w-7 h-7 stroke-[2.5]" />
             </motion.button>
 
             {/* Project Wizard */}
@@ -709,12 +854,27 @@ export default function Dashboard() {
                     if (!open) {
                         setEditingTransaction(null);
                         setTransactionClient(null);
+                        setTxPreset(null);
+                        if (returnToProjectId) {
+                            const targetId = returnToProjectId;
+                            setReturnToProjectId(null);
+                            setTimeout(() => setDetailProjectId(targetId), 150);
+                        }
                     }
                 }}
                 onSubmit={handleFormSubmit}
                 clients={clients}
-                onOpenClientSheet={() => setIsClientSheetOpen(true)}
+                projects={projects}
+                transactions={displayTransactions}
+                onOpenClientSheet={(currentType) => {
+                    setClientSheetDefaultFilter(
+                        currentType === 'expense' ? 'vendor' : currentType === 'income' ? 'customer' : 'all'
+                    );
+                    setIsClientSheetOpen(true);
+                }}
+                onClearClient={() => setTransactionClient(null)}
                 initialDate={formInitialDate}
+                initialPreset={txPreset}
                 selectedClient={transactionClient}
                 initialTransaction={editingTransaction}
                 onDelete={handleDeleteTransaction}
@@ -725,6 +885,7 @@ export default function Dashboard() {
                 open={isClientSheetOpen}
                 onOpenChange={setIsClientSheetOpen}
                 clients={clients}
+                defaultFilter={clientSheetDefaultFilter}
                 onSelect={(client) => {
                     setTransactionClient(client);
                     setIsClientSheetOpen(false);
@@ -747,6 +908,7 @@ export default function Dashboard() {
                 }}
                 onSubmit={handleCreateClient}
                 initialClient={editingClient}
+                defaultClientType={clientSheetDefaultFilter === 'vendor' ? 'vendor' : 'customer'}
             />
 
             <ConfirmDrawer
@@ -771,6 +933,71 @@ export default function Dashboard() {
                 confirmLabel="削除する"
                 variant="destructive"
                 onConfirm={executeDeleteClient}
+            />
+
+            <ProjectDetailSheet
+                open={!!detailProject}
+                onOpenChange={(open) => !open && setDetailProjectId(null)}
+                project={detailProject}
+                transactions={displayTransactions}
+                clients={clients}
+                onAddExpense={(projectId) => {
+                    setDetailProjectId(null);
+                    setReturnToProjectId(projectId);
+                    setFormInitialDate(new Date());
+                    setEditingTransaction(null);
+                    setTransactionClient(null);
+                    setTxPreset({ type: 'expense', memo: '外注費', projectId });
+                    setIsTransactionFormOpen(true);
+                }}
+                onEditProject={(project) => {
+                    setDetailProjectId(null);
+                    handleEditProject(project);
+                }}
+                onCopyProject={(project) => {
+                    setDetailProjectId(null);
+                    handleCopyProject(project);
+                }}
+                onDeleteProject={(project) => {
+                    setDetailProjectId(null);
+                    setProjectToDelete(project);
+                }}
+                onStatusChange={async (project, status) => {
+                    try {
+                        await updateProjectStatus(project.id, status);
+                        haptic('success');
+                        toast.success('案件ステータスを更新しました');
+                    } catch {
+                        haptic('error');
+                        toast.error('ステータスの更新に失敗しました');
+                    }
+                }}
+                onTransactionClick={(tx) => {
+                    setDetailProjectId(null);
+                    handleEditTransaction(tx);
+                }}
+            />
+
+            <ConfirmDrawer
+                open={!!projectToDelete}
+                onOpenChange={(open) => !open && setProjectToDelete(null)}
+                title={`「${projectToDelete?.title}」を削除しますか？`}
+                description="この案件に紐づく入金予定・経費データもすべて削除されます。"
+                confirmLabel="削除する"
+                variant="destructive"
+                onConfirm={async () => {
+                    if (!projectToDelete) return;
+                    try {
+                        await deleteProject(projectToDelete.id, true);
+                        haptic('success');
+                        toast.success('案件を削除しました');
+                    } catch {
+                        haptic('error');
+                        toast.error('案件の削除に失敗しました');
+                    } finally {
+                        setProjectToDelete(null);
+                    }
+                }}
             />
         </AppLayout>
     );

@@ -18,17 +18,18 @@ import {
     query,
     orderBy,
     serverTimestamp,
-    writeBatch,
     type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { stripUndefined } from '../lib/firestoreUtils';
-import type { Client } from '../types';
+import { commitInChunks, stripUndefined, type BatchOp } from '../lib/firestoreUtils';
+import type { Client, ClientType } from '../types';
 import { SUBSCRIPTION_LIMITS, CURRENT_PLAN } from '../config/subscription';
 
 // Firestoreから取得した生データの型
 interface FirestoreClient {
     name: string;
+    clientType?: ClientType;
+    isImmediateSettlement?: boolean;
     closingDay: number;
     paymentMonthOffset: number;
     paymentDay: number;
@@ -39,6 +40,8 @@ interface FirestoreClient {
 // 新規作成時の入力データ型
 export interface CreateClientInput {
     name: string;
+    clientType?: ClientType;
+    isImmediateSettlement?: boolean;
     closingDay: number;
     paymentMonthOffset: number;
     paymentDay: number;
@@ -103,6 +106,8 @@ export function useClients(uid: string | undefined): UseClientsReturn {
                         id: doc.id,
                         uid,
                         name: data.name,
+                        clientType: data.clientType,
+                        isImmediateSettlement: data.isImmediateSettlement,
                         closingDay: data.closingDay,
                         paymentMonthOffset: data.paymentMonthOffset,
                         paymentDay: data.paymentDay,
@@ -181,12 +186,12 @@ export function useClients(uid: string | undefined): UseClientsReturn {
         async (orderedIds: string[]): Promise<void> => {
             if (!uid) throw new Error('ログインが必要です');
 
-            const batch = writeBatch(db);
-            orderedIds.forEach((id, index) => {
-                const docRef = doc(db, 'users', uid, 'clients', id);
-                batch.update(docRef, { sortOrder: index });
-            });
-            await batch.commit();
+            const ops: BatchOp[] = orderedIds.map((id, index) => ({
+                type: 'update',
+                ref: doc(db, 'users', uid, 'clients', id),
+                data: { sortOrder: index },
+            }));
+            await commitInChunks(ops);
         },
         [uid]
     );

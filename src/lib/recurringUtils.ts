@@ -12,7 +12,7 @@ import {
     isBefore,
     isAfter,
 } from 'date-fns';
-import { calculateSettlementDate } from './settlement';
+import { calculateSettlementDateForClient } from './settlement';
 import type { RecurringMaster, Transaction, Client } from '../types';
 
 /**
@@ -157,12 +157,7 @@ export function generateTransactionsFromMaster(
         // 入金予定日を計算
         let settlementDate = date;
         if (client) {
-            settlementDate = calculateSettlementDate(
-                date,
-                client.closingDay,
-                client.paymentMonthOffset,
-                client.paymentDay
-            );
+            settlementDate = calculateSettlementDateForClient(date, client);
         }
 
         return {
@@ -220,12 +215,18 @@ export function needsAutoExtension(
     }
 
     // 最も未来の発生日を取得
+    let hasValidDate = false;
     const latestDate = relatedTransactions.reduce((latest, t) => {
         if (!t.recurringInstanceDate) return latest;
+        hasValidDate = true;
         return isAfter(t.recurringInstanceDate, latest)
             ? t.recurringInstanceDate
             : latest;
     }, new Date(0));
+
+    if (!hasValidDate) {
+        return true;
+    }
 
     // 閾値と比較
     const threshold = addMonths(new Date(), thresholdMonths);
@@ -260,12 +261,18 @@ export function generateExtensionTransactions(
     }
 
     // 最も未来の発生日を取得
+    let hasValidDate = false;
     const latestDate = relatedTransactions.reduce((latest, t) => {
         if (!t.recurringInstanceDate) return latest;
+        hasValidDate = true;
         return isAfter(t.recurringInstanceDate, latest)
             ? t.recurringInstanceDate
             : latest;
     }, new Date(0));
+
+    if (!hasValidDate) {
+        return generateTransactionsFromMaster(master, clients, uid);
+    }
 
     // 延長開始日（最新日の翌月/翌年から）
     const extensionStartDate = calculateNextOccurrence(
@@ -296,12 +303,7 @@ export function generateExtensionTransactions(
     return newDates.map(date => {
         let settlementDate = date;
         if (client) {
-            settlementDate = calculateSettlementDate(
-                date,
-                client.closingDay,
-                client.paymentMonthOffset,
-                client.paymentDay
-            );
+            settlementDate = calculateSettlementDateForClient(date, client);
         }
 
         return {

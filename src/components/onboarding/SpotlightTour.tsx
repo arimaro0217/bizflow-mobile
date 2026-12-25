@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, Check } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -12,18 +12,12 @@ type TargetRect = {
 } | null;
 
 export function SpotlightTour() {
-    const [mounted, setMounted] = useState(false);
     const [step, setStep] = useState<number>(0);
     const [isVisible, setIsVisible] = useState(false);
     const [targetRect, setTargetRect] = useState<TargetRect>(null);
 
-    // ハイドレーション対策
-    useEffect(() => {
-        setMounted(true);
-    }, []);
-
     // 座標計算
-    const updateRect = () => {
+    const updateRect = useCallback(() => {
         if (step === 0) {
             setTargetRect(null);
             return;
@@ -57,12 +51,12 @@ export function SpotlightTour() {
             console.warn(`[Spotlight] Target not found: ${targetId}`);
             // ターゲットが見つからなくてもnullを設定しない（前のrectを維持）
         }
-    };
+    }, [step]);
 
     useEffect(() => {
-        if (isVisible && mounted) {
-            // stepが変わったら即座に座標を更新
-            updateRect();
+        if (isVisible) {
+            // stepが変わったら非同期フレームで座標を更新
+            const rafId = requestAnimationFrame(updateRect);
             const timers = [
                 setTimeout(updateRect, 50),
                 setTimeout(updateRect, 200),
@@ -72,22 +66,22 @@ export function SpotlightTour() {
             window.addEventListener('resize', updateRect);
             window.addEventListener('scroll', updateRect, true);
             return () => {
+                cancelAnimationFrame(rafId);
                 window.removeEventListener('resize', updateRect);
                 window.removeEventListener('scroll', updateRect, true);
                 timers.forEach(clearTimeout);
             };
         }
-    }, [step, isVisible, mounted]);
+    }, [isVisible, updateRect]);
 
     useEffect(() => {
-        if (!mounted) return;
         const hasSeen = localStorage.getItem('hasSeenSpotlightTour_v8');
         if (!hasSeen) {
             console.log('[Spotlight] Starting tour v8');
             const timer = setTimeout(() => setIsVisible(true), 2000);
             return () => clearTimeout(timer);
         }
-    }, [mounted]);
+    }, []);
 
     const handleComplete = () => {
         setIsVisible(false);
@@ -99,7 +93,7 @@ export function SpotlightTour() {
         else setStep(s => s + 1);
     };
 
-    if (!mounted || !isVisible) return null;
+    if (!isVisible) return null;
 
     const cardStyle = "bg-gray-800 border-2 border-gray-600 p-6 rounded-2xl shadow-2xl";
 

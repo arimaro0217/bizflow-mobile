@@ -19,7 +19,7 @@ import {
     Receipt,
     TrendingUp,
     Trash2,
-    Archive,
+    Pencil,
     ChevronRight,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -205,22 +205,22 @@ export function ProjectDetailSheet({
                                         <button
                                             onClick={() => {
                                                 setShowMenu(false);
+                                                onEditProject?.(project);
+                                            }}
+                                            className="w-full px-4 py-3 flex items-center gap-3 text-sm text-gray-300 hover:bg-surface-light transition-colors"
+                                        >
+                                            <Pencil className="w-4 h-4" />
+                                            案件を編集
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setShowMenu(false);
                                                 onCopyProject?.(project);
                                             }}
                                             className="w-full px-4 py-3 flex items-center gap-3 text-sm text-gray-300 hover:bg-surface-light transition-colors"
                                         >
                                             <Calendar className="w-4 h-4" />
                                             日程をコピー
-                                        </button>
-                                        <button
-                                            onClick={() => {
-                                                setShowMenu(false);
-                                                // アーカイブ処理
-                                            }}
-                                            className="w-full px-4 py-3 flex items-center gap-3 text-sm text-gray-300 hover:bg-surface-light transition-colors"
-                                        >
-                                            <Archive className="w-4 h-4" />
-                                            アーカイブ
                                         </button>
                                         <button
                                             onClick={() => {

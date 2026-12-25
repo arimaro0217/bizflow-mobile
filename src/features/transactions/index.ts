@@ -1,1 +1,1 @@
-export { TransactionForm } from './TransactionForm';
+export { TransactionForm, type TransactionPreset } from './TransactionForm';

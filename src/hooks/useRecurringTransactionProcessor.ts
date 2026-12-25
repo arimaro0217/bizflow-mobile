@@ -14,48 +14,23 @@ import {
     query,
     where,
     getDocs,
-    writeBatch,
     serverTimestamp,
     deleteField,
-    type DocumentReference,
 } from 'firebase/firestore';
+import { startOfDay, isBefore } from 'date-fns';
 import { db } from '../lib/firebase';
-import { stripUndefined } from '../lib/firestoreUtils';
+import { commitInChunks, stripUndefined, type BatchOp } from '../lib/firestoreUtils';
 import {
     generateTransactionsFromMaster,
     needsAutoExtension,
     generateExtensionTransactions,
 } from '../lib/recurringUtils';
-import { calculateSettlementDate } from '../lib/settlement';
+import { calculateSettlementDateForClient } from '../lib/settlement';
 import type { RecurringMaster, Transaction, Client } from '../types';
 import type { CreateRecurringMasterInput } from './useRecurringMasters';
 
 // 更新モード
 export type UpdateMode = 'single' | 'future';
-
-type BatchOp =
-    | { type: 'set'; ref: DocumentReference; data: Record<string, unknown> }
-    | { type: 'update'; ref: DocumentReference; data: Record<string, unknown> }
-    | { type: 'delete'; ref: DocumentReference };
-
-const BATCH_CHUNK_SIZE = 450;
-
-async function commitInChunks(ops: BatchOp[]): Promise<void> {
-    for (let i = 0; i < ops.length; i += BATCH_CHUNK_SIZE) {
-        const chunk = ops.slice(i, i + BATCH_CHUNK_SIZE);
-        const batch = writeBatch(db);
-        for (const op of chunk) {
-            if (op.type === 'set') {
-                batch.set(op.ref, op.data);
-            } else if (op.type === 'update') {
-                batch.update(op.ref, op.data);
-            } else {
-                batch.delete(op.ref);
-            }
-        }
-        await batch.commit();
-    }
-}
 
 interface ProcessorActions {
     /** 定期取引マスタを作成し、トランザクションを一括生成 */
@@ -289,7 +264,7 @@ export function useRecurringTransactionProcessor(
                 throw new Error('単発取引です。定期取引の更新はできません。');
             }
 
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
             if (updateMode === 'single') {
                 // ========================================
@@ -298,10 +273,14 @@ export function useRecurringTransactionProcessor(
                 const txRef = doc(db, 'users', uid, 'transactions', transaction.id);
                 const cleanNewData = stripUndefined({ ...newData });
 
-                batch.update(txRef, {
-                    ...cleanNewData,
-                    isDetached: true, // 逸脱フラグを立てる
-                    updatedAt: serverTimestamp(),
+                ops.push({
+                    type: 'update',
+                    ref: txRef,
+                    data: {
+                        ...cleanNewData,
+                        isDetached: true, // 逸脱フラグを立てる
+                        updatedAt: serverTimestamp(),
+                    },
                 });
 
             } else {
@@ -326,7 +305,7 @@ export function useRecurringTransactionProcessor(
                 if (newData.type !== undefined) {
                     masterUpdateData.type = newData.type;
                 }
-                batch.update(masterRef, masterUpdateData);
+                ops.push({ type: 'update', ref: masterRef, data: stripUndefined(masterUpdateData) });
 
                 // 2. 対象トランザクションを抽出
                 const transactionsRef = collection(db, 'users', uid, 'transactions');
@@ -339,13 +318,17 @@ export function useRecurringTransactionProcessor(
                 const snapshot = await getDocs(q);
 
                 // 3. 対象日以降のトランザクションを更新
+                const baseInstanceDay = transaction.recurringInstanceDate
+                    ? startOfDay(transaction.recurringInstanceDate)
+                    : null;
+
                 for (const docSnap of snapshot.docs) {
                     const data = docSnap.data();
                     const instanceDate = data.recurringInstanceDate?.toDate?.() ?? data.recurringInstanceDate;
 
-                    // 選択した取引以降のもののみ対象
-                    if (!instanceDate || !transaction.recurringInstanceDate) continue;
-                    if (instanceDate < transaction.recurringInstanceDate) continue;
+                    // 選択した取引以降のもののみ対象（日付単位で比較）
+                    if (!instanceDate || !baseInstanceDay) continue;
+                    if (isBefore(startOfDay(instanceDate), baseInstanceDay)) continue;
 
                     // 逸脱済みは除外（オプション：個別変更を守る）
                     if (data.isDetached === true) continue;
@@ -365,20 +348,15 @@ export function useRecurringTransactionProcessor(
                         const newClient = clients.find(c => c.id === newData.clientId);
                         const txDate = data.transactionDate?.toDate?.() ?? data.transactionDate;
                         if (txDate && newClient) {
-                            updateData.settlementDate = calculateSettlementDate(
-                                txDate,
-                                newClient.closingDay,
-                                newClient.paymentMonthOffset,
-                                newClient.paymentDay
-                            );
+                            updateData.settlementDate = calculateSettlementDateForClient(txDate, newClient);
                         }
                     }
 
-                    batch.update(txRef, updateData);
+                    ops.push({ type: 'update', ref: txRef, data: updateData });
                 }
             }
 
-            await batch.commit();
+            await commitInChunks(ops);
             console.log(`定期取引を更新しました: モード=${updateMode}`);
         },
         [uid]
@@ -391,11 +369,11 @@ export function useRecurringTransactionProcessor(
         async (masterId: string): Promise<void> => {
             if (!uid) throw new Error('ログインが必要です');
 
-            const batch = writeBatch(db);
+            const ops: BatchOp[] = [];
 
             // 1. マスタを削除
             const masterRef = doc(db, 'users', uid, 'recurring_masters', masterId);
-            batch.delete(masterRef);
+            ops.push({ type: 'delete', ref: masterRef });
 
             // 2. 未消込のトランザクションを削除
             const transactionsRef = collection(db, 'users', uid, 'transactions');
@@ -407,10 +385,10 @@ export function useRecurringTransactionProcessor(
 
             const snapshot = await getDocs(q);
             for (const docSnap of snapshot.docs) {
-                batch.delete(doc(db, 'users', uid, 'transactions', docSnap.id));
+                ops.push({ type: 'delete', ref: doc(db, 'users', uid, 'transactions', docSnap.id) });
             }
 
-            await batch.commit();
+            await commitInChunks(ops);
             console.log(`定期取引を削除しました: ${snapshot.size}件のトランザクションを削除`);
         },
         [uid]
@@ -427,8 +405,7 @@ export function useRecurringTransactionProcessor(
         ): Promise<void> => {
             if (!uid) return;
 
-            const batch = writeBatch(db);
-            let totalCreated = 0;
+            const ops: BatchOp[] = [];
 
             for (const master of masters) {
                 if (!needsAutoExtension(master, transactions)) {
@@ -447,18 +424,21 @@ export function useRecurringTransactionProcessor(
                     const txRef = doc(transactionsRef);
                     const cleanTx = stripUndefined({ ...tx });
 
-                    batch.set(txRef, {
-                        ...cleanTx,
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp(),
+                    ops.push({
+                        type: 'set',
+                        ref: txRef,
+                        data: {
+                            ...cleanTx,
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp(),
+                        },
                     });
-                    totalCreated++;
                 }
             }
 
-            if (totalCreated > 0) {
-                await batch.commit();
-                console.log(`自動延長: ${totalCreated}件のトランザクションを追加`);
+            if (ops.length > 0) {
+                await commitInChunks(ops);
+                console.log(`自動延長: ${ops.length}件のトランザクションを追加`);
             }
         },
         [uid]

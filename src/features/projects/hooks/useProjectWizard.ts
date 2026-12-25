@@ -12,7 +12,7 @@ import { useForm, type UseFormReturn, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { startOfDay, isBefore } from 'date-fns';
-import { calculateSettlementDate } from '../../../lib/settlement';
+import { calculateSettlementDateForClient } from '../../../lib/settlement';
 import type { Client, Project } from '../../../types';
 
 // =============================================================================
@@ -229,12 +229,7 @@ export function useProjectWizard(
                 return null;
             }
 
-            const settlementDate = calculateSettlementDate(
-                endDate,
-                client.closingDay,
-                client.paymentMonthOffset,
-                client.paymentDay
-            );
+            const settlementDate = calculateSettlementDateForClient(endDate, client);
 
             // 日本語フォーマット
             const formattedDate = settlementDate.toLocaleDateString('ja-JP', {

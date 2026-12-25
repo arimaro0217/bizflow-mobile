@@ -5,6 +5,7 @@ import {
     isAfter,
     startOfDay,
 } from 'date-fns';
+import type { Client } from '../types';
 
 /**
  * 締日・支払月・支払日から入金予定日を計算する
@@ -63,13 +64,35 @@ export function calculateSettlementDate(
 }
 
 /**
+ * 取引先設定（即日払いフラグ含む）を考慮して決済予定日を計算する
+ */
+export function calculateSettlementDateForClient(
+    transactionDate: Date,
+    client: Pick<Client, 'closingDay' | 'paymentMonthOffset' | 'paymentDay' | 'isImmediateSettlement'>
+): Date {
+    if (client.isImmediateSettlement) {
+        return startOfDay(transactionDate);
+    }
+    return calculateSettlementDate(
+        transactionDate,
+        client.closingDay,
+        client.paymentMonthOffset,
+        client.paymentDay
+    );
+}
+
+/**
  * 入金サイクルの説明文を生成する
  */
 export function formatPaymentCycle(
     closingDay: number,
     paymentMonthOffset: number,
-    paymentDay: number
+    paymentDay: number,
+    isImmediateSettlement?: boolean
 ): string {
+    if (isImmediateSettlement) {
+        return '即日払い（発生日と同日）';
+    }
     const closingStr = closingDay === 99 ? '月末' : `${closingDay}日`;
     const monthStr = ['当月', '翌月', '翌々月', '3ヶ月後'][paymentMonthOffset] || `${paymentMonthOffset}ヶ月後`;
     const paymentStr = paymentDay === 99 ? '月末' : `${paymentDay}日`;
