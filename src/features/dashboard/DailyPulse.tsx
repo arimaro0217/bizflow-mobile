@@ -196,12 +196,11 @@ export function DailyPulse({
                 const targetDate = tx.settlementDate || tx.transactionDate;
                 if (!targetDate) return null;
                 const diff = differenceInCalendarDays(startOfDay(targetDate), today);
+                // 古すぎる未消込（90日超前）はノイズ防止のため対象外、直近90日〜14日先のみ表示
+                if (diff < -90 || diff > 14) return null;
                 if (diff < 0) overdue++;
                 if (diff === 0) dueToday++;
-                if (diff <= 14) {
-                    return { tx, targetDate, diff };
-                }
-                return null;
+                return { tx, targetDate, diff };
             })
             .filter((item): item is NonNullable<typeof item> => item !== null)
             .sort((a, b) => a.diff - b.diff);
@@ -274,62 +273,89 @@ export function DailyPulse({
                         : 'border-white/[0.08]'
             )}
         >
-            {/* 上段: 挨拶 + ストリーク + 集中モード切替 + ステータス */}
-            <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-2.5">
-                    <div className={cn('w-8 h-8 rounded-xl bg-gradient-to-br ring-1 flex items-center justify-center shrink-0', timeTheme.iconBg)}>
-                        <Sparkles className={cn('w-4 h-4', timeTheme.iconText)} />
-                    </div>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                            <p className="text-[11px] text-gray-400 leading-tight">{todayLabel}</p>
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/25">
-                                <Flame className="w-2.5 h-2.5 text-amber-400" />
-                                {streakDays}日連続
-                            </span>
+            {/* 上段: 2行構成でスマホ幅でも絶対に潰れないレイアウト */}
+            <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-2.5">
+                        <div className={cn('w-8 h-8 rounded-xl bg-gradient-to-br ring-1 flex items-center justify-center shrink-0', timeTheme.iconBg)}>
+                            <Sparkles className={cn('w-4 h-4', timeTheme.iconText)} />
                         </div>
-                        <h2 className="text-sm font-bold text-white truncate leading-tight mt-0.5">
-                            {timeTheme.greeting}
-                        </h2>
+                        <div className="min-w-0">
+                            <p className="text-[11px] text-gray-400 leading-tight">{todayLabel}</p>
+                            <h2 className="text-sm font-bold text-white truncate leading-tight mt-0.5">
+                                {timeTheme.greeting}
+                            </h2>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-1 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/25">
+                            <Flame className="w-2.5 h-2.5 text-amber-400" />
+                            {streakDays}日連続
+                        </span>
+                        {onToggleFocusMode && (
+                            <button
+                                type="button"
+                                onClick={onToggleFocusMode}
+                                className={cn(
+                                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors',
+                                    isFocusMode
+                                        ? 'bg-primary-500/25 border-primary-400/40 text-primary-200'
+                                        : 'bg-white/[0.05] border-white/10 text-gray-300 hover:bg-white/10'
+                                )}
+                                title="気が散る要素を隠して今日やることだけに集中"
+                            >
+                                {isFocusMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                {isFocusMode ? '全体' : '集中'}
+                            </button>
+                        )}
+                        {!isFocusMode && (upcomingItems.length > 0 || completedUnpaidList.length > 0) && (
+                            <button
+                                type="button"
+                                onClick={() => setManualExpanded(!isExpanded)}
+                                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                                aria-label={isExpanded ? '直近の予定を閉じる' : '直近の予定を開く'}
+                            >
+                                <ChevronDown
+                                    className={cn(
+                                        'w-3.5 h-3.5 transition-transform duration-200',
+                                        isExpanded && 'rotate-180'
+                                    )}
+                                />
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                    {onToggleFocusMode && (
-                        <button
-                            type="button"
-                            onClick={onToggleFocusMode}
-                            className={cn(
-                                'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors',
-                                isFocusMode
-                                    ? 'bg-primary-500/25 border-primary-400/40 text-primary-200'
-                                    : 'bg-white/[0.05] border-white/10 text-gray-300 hover:bg-white/10'
-                            )}
-                            title="気が散る要素を隠して今日やることだけに集中"
-                        >
-                            {isFocusMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            {isFocusMode ? '全体表示' : '集中'}
-                        </button>
-                    )}
-
+                {/* ステータスバッジ行（折り返し可能） */}
+                <div className="flex flex-wrap items-center gap-1.5">
                     {overdueCount > 0 && (
                         <button
                             type="button"
                             onClick={() => setManualExpanded(!isExpanded)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25 text-[11px] font-semibold hover:bg-amber-500/25 transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25 text-[11px] font-semibold hover:bg-amber-500/25 transition-colors"
                         >
                             <AlertTriangle className="w-3 h-3" />
-                            要確認 {overdueCount}
+                            要確認 {overdueCount}件
                         </button>
                     )}
                     {todayCount > 0 && (
                         <button
                             type="button"
                             onClick={() => setManualExpanded(!isExpanded)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-income/20 text-income-light border border-income/25 text-[11px] font-semibold hover:bg-income/30 transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-income/20 text-income-light border border-income/25 text-[11px] font-semibold hover:bg-income/30 transition-colors"
                         >
                             <Clock className="w-3 h-3" />
-                            本日 {todayCount}
+                            本日 {todayCount}件
+                        </button>
+                    )}
+                    {completedUnpaidList.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setManualExpanded(!isExpanded)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-income/15 text-income-light border border-income/20 text-[11px] font-semibold"
+                        >
+                            完了未入金 {completedUnpaidList.length}件
                         </button>
                     )}
                     {!hasUrgentItems && (
@@ -341,21 +367,6 @@ export function DailyPulse({
                             <CalendarCheck2 className="w-3 h-3" />
                             本日完了
                             <ChevronRight className="w-3 h-3" />
-                        </button>
-                    )}
-                    {!isFocusMode && (upcomingItems.length > 0 || completedUnpaidList.length > 0) && (
-                        <button
-                            type="button"
-                            onClick={() => setManualExpanded(!isExpanded)}
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                            aria-label={isExpanded ? '直近の予定を閉じる' : '直近の予定を開く'}
-                        >
-                            <ChevronDown
-                                className={cn(
-                                    'w-3.5 h-3.5 transition-transform duration-200',
-                                    isExpanded && 'rotate-180'
-                                )}
-                            />
                         </button>
                     )}
                 </div>
@@ -561,8 +572,8 @@ export function DailyPulse({
                             </div>
                         )}
 
-                        {/* 最優先の1件（Single-Tasking Hero Card） */}
-                        {topItem && topItem.tx.id !== topCompletedUnpaid?.unpaidTransaction?.id && (() => {
+                        {/* 最優先の1件（完了未入金がない場合のみ表示し、常にカード1枚に絞る） */}
+                        {!topCompletedUnpaid && topItem && (() => {
                             const { tx, diff } = topItem;
                             const isVirtual = tx.id.startsWith('project-virtual-');
                             const clientName = tx.clientId ? clientMap.get(tx.clientId) : undefined;
@@ -614,7 +625,7 @@ export function DailyPulse({
                                                 tx.type === 'income' ? 'text-income-light' : 'text-expense-light'
                                             )}
                                         >
-                                            {formatCurrency(tx.amount, { showSign: true })}
+                                            {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
                                         </p>
                                     </div>
 
@@ -664,7 +675,7 @@ export function DailyPulse({
                                                         tx.type === 'income' ? 'text-income' : 'text-expense'
                                                     )}
                                                 >
-                                                    {formatCurrency(tx.amount, { showSign: true })}
+                                                    {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
                                                 </span>
                                             </div>
                                             <p className="text-xs font-medium text-white truncate">{title}</p>

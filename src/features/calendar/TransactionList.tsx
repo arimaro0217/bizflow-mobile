@@ -101,8 +101,13 @@ function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps
 
     return (
         <div className="relative overflow-hidden rounded-2xl">
-            {/* アクションボタン（背景） */}
-            <div className="absolute inset-y-0 right-0 flex">
+            {/* アクションボタン（背景：スワイプ時のみ表示し透けを防止） */}
+            <div
+                className={cn(
+                    'absolute inset-y-0 right-0 flex transition-opacity duration-150',
+                    offsetX < -4 ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                )}
+            >
                 <button
                     onClick={() => {
                         onEdit?.(transaction);
@@ -125,11 +130,11 @@ function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps
                 </button>
             </div>
 
-            {/* コンテンツ */}
+            {/* コンテンツ（不透明背景） */}
             <motion.div
                 {...(bind() as Record<string, unknown>)}
                 style={{ x: offsetX }}
-                className="relative bg-surface/90 hover:bg-surface-light/80 border border-white/[0.06] px-4 py-3.5 rounded-2xl touch-pan-y transition-colors"
+                className="relative bg-surface hover:bg-surface-light border border-white/[0.06] px-4 py-3.5 rounded-2xl touch-pan-y transition-colors"
             >
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 flex-1 min-w-0">

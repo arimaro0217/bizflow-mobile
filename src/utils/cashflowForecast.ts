@@ -221,12 +221,16 @@ export function analyzeCashflowDanger(
  */
 export function findCompletedUnpaidProjects(
     projects: Project[],
-    transactions: Transaction[]
+    transactions: Transaction[],
+    recentDaysLimit: number = 90
 ): CompletedUnpaidItem[] {
     const result: CompletedUnpaidItem[] = [];
+    const cutoff = startOfDay(addDays(new Date(), -recentDaysLimit));
 
     for (const project of projects) {
         if (project.status !== 'completed') continue;
+        // 古すぎる過去案件はアラート対象外にしてノイズを防止
+        if (project.endDate && isBefore(startOfDay(project.endDate), cutoff)) continue;
 
         const incomeTxs = transactions.filter(
             (t) =>
